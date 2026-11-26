@@ -29,7 +29,7 @@
         hx-push-url="true" hx-swap="innerHTML" hx-trigger="change">
     <input type="hidden" name="term" value="{{ term }}">
     <input type="hidden" name="section" value="{{ section }}">
-    {% if into %}<input type="hidden" name="into" value="{{ into }}"><input type="hidden" name="lib" value="{{ lib }}">{% endif %}
+    {% if into %}<input type="hidden" name="into" value="{{ into }}"><input type="hidden" name="lib" value="{{ lib }}">{% if target.year %}<input type="hidden" name="year" value="{{ target.year }}">{% endif %}{% endif %}
     {% for name, options in pp.filters.items() %}
     <div class="filters__field">
       <label for="f-{{ name }}">{{ name }}</label>
@@ -54,7 +54,7 @@
     <p class="eyebrow">{{ pp.posters|length }} posters · page {{ pp.page }}</p>
     <ul class="plates">
       {% for p in pp.posters %}
-      {{ plate(p, section, qs ~ '&from_title=' ~ pp.poster_id, into=into) }}
+      {{ plate(p, section, qs ~ '&from_title=' ~ pp.poster_id, into=into, lib=lib) }}
       {% endfor %}
     </ul>
 

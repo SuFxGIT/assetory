@@ -10,7 +10,7 @@
 
    link_set: inside a set view there is nowhere further to go, so Save takes
    the whole bar. #}
-{% macro plate(p, section, qs='', link_set=True, into='') %}
+{% macro plate(p, section, qs='', link_set=True, into='', lib='') %}
 {% set show_set = link_set and p.in_set %}
 <li>
   <div class="plate">
@@ -50,7 +50,8 @@
               hx-vals='{{ {
                 "poster_id": p.poster_id, "title": p.title, "year": p.year,
                 "season": p.season if p.season is not none else "",
-                "section": section, "folder_name": into or "" } | tojson }}'
+                "section": section, "folder_name": into or "",
+                "lib": lib if into else "" } | tojson }}'
               hx-include="#subfolder"
               title="Save poster"
               aria-label="Save {{ p.alt_text }}">

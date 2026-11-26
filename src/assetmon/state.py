@@ -4,6 +4,7 @@ import json
 import logging
 import os
 import threading
+import time
 from datetime import datetime, timezone
 from urllib.parse import quote
 
@@ -31,6 +32,7 @@ class AppState:
         self.data_version = 1
         self.syncing = False
         self.last_sync_error = None
+        self.last_attempt = 0.0       # time.time() of the last sync attempt
         self.watcher_mode = "disabled"
 
     # ---------- persistence ----------
@@ -88,6 +90,7 @@ class AppState:
         if not self._sync_lock.acquire(blocking=False):
             return False
         self.syncing = True
+        self.last_attempt = time.time()
         try:
             settings, _ = get_settings()
             snapshot = plex_mod.fetch_snapshot(settings["plex_url"], settings["plex_token"])

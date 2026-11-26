@@ -4,18 +4,12 @@
     <p>{{ error }}</p>
     <p>ThePosterDB may be rate limiting. Wait a moment and search again.</p>
   </div>
-{% elif results is none %}
-  <div class="notice">
-    <h2>Search ThePosterDB</h2>
-    <p>Enter a title above and pick a category, or go back to your
-      <a class="backlink" href="/">libraries</a> and click a missing poster.</p>
-  </div>
 {% elif not results %}
   {% include "partials/target.html" %}
   <div class="notice">
     <h2>No {{ section }} match “{{ term }}”</h2>
     <p>Check the spelling, or try
-      {% for s in SECTIONS if s != section %}{% set href = '/search?term=' ~ (term|urlencode) ~ '&section=' ~ s ~ ('&year=' ~ year if year else '') ~ target_qs|default('') %}<a class="backlink" href="{{ href }}" hx-get="{{ href }}" hx-target="#main" hx-push-url="true" hx-swap="innerHTML">{{ s }}</a>{% if not loop.last %} or {% endif %}{% endfor %}.</p>
+      {% for s in SECTIONS if s != section %}{% set href = '/search?term=' ~ (term|urlencode) ~ '&section=' ~ s ~ ('&year=' ~ year if year and not into else '') ~ target_qs|default('') %}<a class="backlink" href="{{ href }}" hx-get="{{ href }}" hx-target="#main" hx-push-url="true" hx-swap="innerHTML">{{ s }}</a>{% if not loop.last %} or {% endif %}{% endfor %}.</p>
   </div>
 {% else %}
   {% include "partials/target.html" %}

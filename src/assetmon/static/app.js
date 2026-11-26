@@ -836,7 +836,10 @@ $("#folders-all").addEventListener("click", () => setVisibleFolders(true));
 $("#folders-none").addEventListener("click", () => setVisibleFolders(false));
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") { closeSettings(); closeSeasons(); closeFolders(); }
-  if (e.key === "/" && document.activeElement !== $("#search") &&
+  const typing = document.activeElement &&
+    (document.activeElement.matches("input, textarea, select") ||
+     document.activeElement.isContentEditable);
+  if (e.key === "/" && !typing &&
       $("#modal-overlay").hidden && $("#season-overlay").hidden &&
       $("#folders-overlay").hidden) {
     e.preventDefault();

@@ -5,6 +5,7 @@ the address bar always carries the full state: term, section, title, every
 filter, and the page number. A refresh or a shared link restores exactly what
 was on screen.
 """
+import asyncio
 import logging
 import os
 from contextlib import asynccontextmanager
@@ -17,14 +18,14 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Resp
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from src import folders, scraper
+from src import folders, scraper, target as target_mod
 from src.assetmon import main as assetmon
 from src.cache import BytesCache, TTLCache
 from src.config_loader import load_settings
 from src.downloader import DownloadError, download_poster
 from src.http_utils import download_headers
 from src.icons import icon
-from src.naming import build_folder_name, poster_stem, sanitize_folder_name
+from src.naming import build_folder_name, poster_stem
 
 logging.basicConfig(
     level=getattr(logging, os.environ.get("LOG_LEVEL", "INFO").upper(), logging.INFO),
@@ -65,6 +66,24 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="assetory", lifespan=lifespan)
+
+
+@app.middleware("http")
+async def refuse_cross_site_writes(request: Request, call_next):
+    """Writes only from Assetory's own pages.
+
+    There is no login, so without this any web page open on the LAN could
+    post to /download or /folders, or start a Plex sync, from the visitor's
+    browser. Browsers label such requests: Sec-Fetch-Site says cross-site,
+    and Origin names a different host.
+    """
+    if request.method not in ("GET", "HEAD", "OPTIONS"):
+        site = request.headers.get("sec-fetch-site")
+        origin = request.headers.get("origin")
+        foreign_origin = origin and urlparse(origin).netloc != request.headers.get("host")
+        if site == "cross-site" or (site is None and foreign_origin):
+            return Response(status_code=403, content=b"Cross-site request refused")
+    return await call_next(request)
 app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
 
 
@@ -84,9 +103,12 @@ templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
 # Stamping the newest asset mtime onto the URLs makes every change a new URL.
 def _asset_version() -> str:
     newest = 0.0
-    for path in (BASE_DIR / "static").rglob("*"):
-        if path.is_file():
-            newest = max(newest, path.stat().st_mtime)
+    # The Libraries script is served from the Asset Monitor package, so it
+    # has to count too or a change to it alone keeps the old URL.
+    for root in (BASE_DIR / "static", BASE_DIR / "src" / "assetmon" / "static"):
+        for path in root.rglob("*"):
+            if path.is_file():
+                newest = max(newest, path.stat().st_mtime)
     return str(int(newest))
 
 
@@ -95,17 +117,30 @@ ASSET_VERSION = _asset_version()
 templates.env.globals["icon"] = icon
 templates.env.globals["v"] = ASSET_VERSION
 templates.env.globals["SECTIONS"] = scraper.SECTIONS
+templates.env.globals["target_applies"] = lambda p, group, t: target_mod.applies(
+    p, group.posters, group.cover.poster_id if group.cover else None, t)
 
 
 def _is_htmx(request: Request) -> bool:
     return request.headers.get("HX-Request") == "true"
 
 
-def _render(request: Request, full: str, partial: str, ctx: dict) -> HTMLResponse:
-    """Render the fragment for htmx, the whole page for a direct visit."""
+async def _subfolders():
+    # Counting titles stats every folder under the asset root: slow on a
+    # spun-down array, so it runs off the event loop.
+    return await asyncio.to_thread(folders.list_subfolders, settings.asset_folder)
+
+
+async def _render(request: Request, full: str, partial: str, ctx: dict) -> HTMLResponse:
+    """Render the fragment for htmx, the whole page for a direct visit.
+
+    Only a full page draws the masthead, so only it needs the folder list.
+    """
     ctx = {"request": request, "settings": settings, **ctx}
-    template = partial if _is_htmx(request) else full
-    return templates.TemplateResponse(request, template, ctx)
+    if _is_htmx(request):
+        return templates.TemplateResponse(request, partial, ctx)
+    ctx["subfolders"] = await _subfolders()
+    return templates.TemplateResponse(request, full, ctx)
 
 
 async def _fetch_cached(url: str) -> str:
@@ -137,19 +172,20 @@ def _toast(request: Request, level: str, title: str, message: str, status: int =
     )
 
 
-def _target(into: str, lib: str) -> dict:
-    """The existing asset folder a "missing poster" click is filling.
+def _target(into: str, lib: str, year: str = "", term: str = "", section: str = "") -> dict:
+    """Template context for an active missing-poster target (see src/target.py).
 
-    Carried in the URL from the missing list through search, title and set,
-    so a save lands in the folder that was empty rather than one named from
-    ThePosterDB's spelling of the title. Both halves are sanitised; the
-    downloader also refuses anything that resolves outside the asset root.
+    The target rides along in the URL as into/lib/year; target_qs re-appends
+    it to every link so it survives search -> title -> set.
     """
-    into, lib = sanitize_folder_name(into), sanitize_folder_name(lib)
-    if not (into and lib):
-        return {"into": "", "lib": "", "target_qs": ""}
-    return {"into": into, "lib": lib,
-            "target_qs": "&" + urlencode({"into": into, "lib": lib})}
+    t = target_mod.make_target(into, lib, year, term, section)
+    if not t.active:
+        return {"into": "", "lib": "", "target": t, "target_qs": ""}
+    q = {"into": t.into, "lib": t.lib}
+    if t.year:
+        q["year"] = t.year
+    return {"into": t.into, "lib": t.lib, "target": t,
+            "target_qs": "&" + urlencode(q)}
 
 
 # ── screens ───────────────────────────────────────────────────────────────────
@@ -163,7 +199,7 @@ async def index(request: Request):
         "home": True,
         "section": settings.default_section,
         "term": "",
-        "subfolders": folders.list_subfolders(settings.asset_folder),
+        "subfolders": await _subfolders(),
     })
 
 
@@ -183,8 +219,7 @@ async def search(
         "term": term,
         "section": section,
         "year": year,
-        **_target(into, lib),
-        "subfolders": folders.list_subfolders(settings.asset_folder),
+        **_target(into, lib, year, term, section),
         "results": [],
         "error": None,
     }
@@ -204,7 +239,7 @@ async def search(
         logger.warning("Search failed for %r in %s: %s", term, section, exc)
         ctx["error"] = str(exc)
 
-    return _render(request, "index.html", "partials/search_results.html", ctx)
+    return await _render(request, "index.html", "partials/search_results.html", ctx)
 
 
 @app.get("/title/{poster_id}", response_class=HTMLResponse)
@@ -216,6 +251,7 @@ async def title_posters(
     page: int = Query(1, ge=1, le=200),
     into: str = Query("", max_length=255),
     lib: str = Query("", max_length=255),
+    year: str = Query("", max_length=4),
 ):
     """A title's poster grid. Unrecognised query params pass straight through
     to ThePosterDB as filters, so a new filter appearing on the site needs no
@@ -223,7 +259,7 @@ async def title_posters(
     if not poster_id.isdigit():
         return _toast(request, "error", "Bad request", "That title id is not valid.", status=400)
 
-    reserved = {"term", "section", "page", "subfolder", "into", "lib"}
+    reserved = {"term", "section", "page", "subfolder", "into", "lib", "year"}
     active = {k: v for k, v in request.query_params.items() if k not in reserved and v}
     if not active:
         active = dict(settings.default_filters)
@@ -231,9 +267,8 @@ async def title_posters(
     ctx = {
         "term": term,
         "section": (section or settings.default_section).lower(),
-        "subfolders": folders.list_subfolders(settings.asset_folder),
         "active_filters": active,
-        **_target(into, lib),
+        **_target(into, lib, year, term, (section or settings.default_section).lower()),
         "error": None,
         "poster_page": None,
     }
@@ -246,7 +281,7 @@ async def title_posters(
         logger.warning("Poster page %s failed: %s", poster_id, exc)
         ctx["error"] = str(exc)
 
-    return _render(request, "title.html", "partials/poster_grid.html", ctx)
+    return await _render(request, "title.html", "partials/poster_grid.html", ctx)
 
 
 @app.get("/set/{set_id}", response_class=HTMLResponse)
@@ -258,6 +293,7 @@ async def poster_set(
     from_title: str = Query(""),
     into: str = Query("", max_length=255),
     lib: str = Query("", max_length=255),
+    year: str = Query("", max_length=4),
 ):
     """A set: its posters, plus any linked sets, each downloadable whole."""
     if not set_id.isdigit():
@@ -267,8 +303,7 @@ async def poster_set(
         "term": term,
         "section": (section or settings.default_section).lower(),
         "from_title": from_title,
-        **_target(into, lib),
-        "subfolders": folders.list_subfolders(settings.asset_folder),
+        **_target(into, lib, year, term, (section or settings.default_section).lower()),
         "error": None,
         "set_page": None,
     }
@@ -280,7 +315,30 @@ async def poster_set(
         logger.warning("Set page %s failed: %s", set_id, exc)
         ctx["error"] = str(exc)
 
-    return _render(request, "set.html", "partials/set_view.html", ctx)
+    return await _render(request, "set.html", "partials/set_view.html", ctx)
+
+
+def _resolve_target(subfolder: str, folder_name: str, lib: str):
+    """(subfolder, target folder, error-toast factory) for a save request.
+
+    folder_name is only ever sent for a missing-poster target, and is used
+    verbatim (see src/target.py). lib, when sent, must be an existing
+    top-level folder and replaces the dropdown's choice.
+    """
+    def fail(msg):
+        return None, None, lambda request: _toast(request, "error", "Bad target folder", msg, status=400)
+
+    target_folder = ""
+    if folder_name:
+        target_folder = target_mod.safe_component(folder_name)
+        if not target_folder:
+            return fail("That folder name cannot be used.")
+    if lib:
+        lib = target_mod.safe_component(lib)
+        if not lib or not (settings.asset_folder / lib).is_dir():
+            return fail("The library folder for this title does not exist in the asset folder.")
+        subfolder = lib
+    return subfolder, target_folder, None
 
 
 # ── actions ───────────────────────────────────────────────────────────────────
@@ -294,10 +352,17 @@ async def download(
     season: str = Form(""),
     subfolder: str = Form(""),
     folder_name: str = Form(""),
+    lib: str = Form(""),
     section: str = Form(""),
 ):
     if not poster_id.isdigit():
         return _toast(request, "error", "Bad request", "That poster id is not valid.", status=400)
+
+    # A missing-poster target names its own library; it wins over whatever
+    # the destination dropdown happens to hold.
+    subfolder, target_folder, err = _resolve_target(subfolder, folder_name, lib)
+    if err:
+        return err(request)
 
     if not subfolder:
         return _toast(request, "error", "Pick a destination",
@@ -308,8 +373,7 @@ async def download(
                       f"Mount a folder at {settings.asset_folder} and restart the container.",
                       status=500)
 
-    resolved = sanitize_folder_name(folder_name) or \
-        build_folder_name(_folder_format_for(year), title, year)
+    resolved = target_folder or build_folder_name(_folder_format_for(year), title, year)
     if not resolved:
         return _toast(request, "error", "Cannot name the folder",
                       "Edit the folder name and try again.", status=400)
@@ -346,6 +410,9 @@ async def download_set(
     section: str = Form(""),
     skip_cover: str = Form(""),
     folder_name: str = Form(""),
+    lib: str = Form(""),
+    term: str = Form(""),
+    year: str = Form(""),
 ):
     """Save a set, optionally without its headline poster.
 
@@ -360,6 +427,9 @@ async def download_set(
     """
     if not set_id.isdigit():
         return _toast(request, "error", "Bad request", "That set id is not valid.", status=400)
+    subfolder, target_folder, err = _resolve_target(subfolder, folder_name, lib)
+    if err:
+        return err(request)
     if not subfolder:
         return _toast(request, "error", "Pick a destination",
                       "Choose a folder under the asset folder before downloading.", status=400)
@@ -385,16 +455,15 @@ async def download_set(
         return _toast(request, "error", "Nothing left to save",
                       "That set is only its cover poster.", status=400)
 
-    # A target folder (from the missing-posters list) takes every poster of a
-    # one-title set — a show and its seasons. In a collection set only the
-    # collection artwork goes there; each member film keeps its own folder.
+    # Which posters fill the target folder is decided by the same rule the
+    # set page uses to label its Save buttons (src/target.py).
     single_title = len({p.title for p in wanted}) == 1
-    target = sanitize_folder_name(folder_name)
+    tgt = target_mod.make_target(target_folder, lib or subfolder, year, term, section.lower())
     cover_id = group.cover.poster_id if group.cover else None
 
     def folder_for(poster) -> str:
-        if target and (single_title or poster.poster_id == cover_id):
-            return target
+        if target_folder and target_mod.applies(poster, group.posters, cover_id, tgt):
+            return target_folder
         return build_folder_name(_folder_format_for(poster.year), poster.title, poster.year)
 
     saved, failed = 0, []
@@ -441,7 +510,7 @@ async def create_folder(request: Request, name: str = Form(...)):
 
     return templates.TemplateResponse(request, "partials/destination.html", {
         "request": request,
-        "subfolders": folders.list_subfolders(settings.asset_folder),
+        "subfolders": await _subfolders(),
         "selected": created.name,
         "created": created.name,
     })
@@ -460,7 +529,8 @@ async def thumb(u: str = Query(..., max_length=500)):
         return Response(
             content=data,
             media_type=content_type,
-            headers={"Cache-Control": "public, max-age=86400", "X-Thumb-Cache": "hit"},
+            headers={"Cache-Control": "public, max-age=86400", "X-Thumb-Cache": "hit",
+                     "X-Content-Type-Options": "nosniff"},
         )
 
     try:
@@ -475,12 +545,18 @@ async def thumb(u: str = Query(..., max_length=500)):
         logger.warning("Thumbnail %s returned HTTP %d", u, resp.status_code)
         return Response(status_code=resp.status_code if resp.status_code >= 400 else 502, content=b"")
 
-    content_type = resp.headers.get("content-type", "image/webp").split(";")[0]
+    if resp.url.host != THUMB_HOST:
+        logger.warning("Thumbnail %s redirected off-host to %s", u, resp.url.host)
+        return Response(status_code=502, content=b"")
+    content_type = resp.headers.get("content-type", "image/webp").split(";")[0].strip()
+    if not content_type.startswith("image/"):
+        return Response(status_code=502, content=b"")
     thumb_cache.set(u, resp.content, content_type)
     return Response(
         content=resp.content,
         media_type=content_type,
-        headers={"Cache-Control": "public, max-age=86400", "X-Thumb-Cache": "miss"},
+        headers={"Cache-Control": "public, max-age=86400", "X-Thumb-Cache": "miss",
+                 "X-Content-Type-Options": "nosniff"},
     )
 
 

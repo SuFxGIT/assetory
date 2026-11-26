@@ -532,7 +532,34 @@ body.is-home > main.sheet { flex: 1 1 auto; min-height: 0; max-width: none; padd
 .am .coll-thumb.searchable:hover { outline: 1px solid var(--signal); }
 .am tr.searchable:hover td { background: rgb(233 180 76 / 0.08); }
 
+/* Phones: the sidebar becomes a scrolling strip of library tabs above the
+   toolbar, the toolbar wraps, and posters go three to a row. Collections
+   are left to the wider layout. */
 @media (max-width: 760px) {
-  .am { --sidebar-w: 11rem; }
-  .am #search { width: 9rem; }
+  .am { flex-direction: column; }
+  .am #sidebar {
+    width: 100%; min-width: 0; flex: none;
+    border-right: 0; border-bottom: 1px solid var(--border);
+  }
+  .am .side-head, .am #sidebar-status, .am .chev, .am .coll-list { display: none; }
+  .am #libs {
+    display: flex; gap: 6px; flex: none;
+    overflow-x: auto; overscroll-behavior-x: contain;
+    padding: 8px 10px; scrollbar-width: none;
+  }
+  .am .lib-row {
+    flex: none; padding: 5px 10px;
+    border: 1px solid var(--border); border-radius: var(--radius);
+    background: var(--archive-table);
+  }
+  .am .lib-row.active { border-color: var(--signal); box-shadow: none; }
+  .am .lib-icon { display: none; }
+  .am #am-main { min-height: 0; flex: 1; }
+  .am #topbar { flex-wrap: wrap; padding: 8px 10px; gap: 6px; }
+  .am #search { flex: 1 1 100%; width: auto; }
+  .am #sort { flex: 1 1 auto; }
+  .am #view-count { display: none; }
+  .am .spacer { display: none; }
+  .am #content { padding: 10px; }
+  .am #grid { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
 }

@@ -4,7 +4,6 @@ import logging
 import os
 import threading
 import time
-from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 
 from . import __version__
@@ -28,10 +27,17 @@ def _sync_in_thread():
     threading.Thread(target=STATE.sync, daemon=True).start()
 
 
+FAILED_SYNC_RETRY = 15 * 60
+
+
 def _periodic_sync_loop():
     while not _stop_event.wait(60):
         settings, _ = config.get_settings()
         if not settings["plex_url"] or not settings["plex_token"]:
+            continue
+        # After a failed sync, wait 15 minutes rather than retrying every
+        # minute: last_sync only moves on success.
+        if STATE.last_sync_error and time.time() - STATE.last_attempt < FAILED_SYNC_RETRY:
             continue
         last = STATE.status()["last_sync"]
         due = True
@@ -67,14 +73,7 @@ def stop():
     WATCHER.stop()
 
 
-@asynccontextmanager
-async def lifespan(app):
-    start()
-    yield
-    stop()
-
-
-app = FastAPI(title="Asset Monitor", version=__version__, lifespan=lifespan)
+app = FastAPI(title="Asset Monitor", version=__version__)
 
 
 @app.get("/api/status")
@@ -112,7 +111,7 @@ def api_item_seasons(rating_key: str):
 
 
 @app.get("/api/thumb")
-def api_thumb(rel: str, v: str = "0"):
+def api_thumb(rel: str, v: str = "0"):  # v only busts browser caches
     settings, _ = config.get_settings()
     path = get_thumb(settings["assets_dir"], rel)
     if path is None:

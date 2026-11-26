@@ -280,8 +280,8 @@ def parse_search(html: str, section: str = "") -> list[SearchResult]:
 def _parse_thumb(overlay) -> str:
     """Pull the CDN thumbnail out of the <picture> beside the overlay.
 
-    These URLs are public — they need no referer or cookie — so the browser
-    loads them directly and the container never proxies image bytes.
+    The URL is public (no referer or cookie needed), but browsers are still
+    proxied through /thumb: Cloudflare blocks some of them from the CDN.
     """
     wrapper = overlay.parent
     if not wrapper:

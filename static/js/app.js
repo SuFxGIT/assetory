@@ -31,16 +31,37 @@
     select.addEventListener("change", function () { writeStore(STORE_KEY, select.value); });
   }
 
+  /* Show a target's library in the dropdown. Not remembered: the target is
+     temporary, and the server takes its library from the request anyway. */
   function setDestination(name) {
     var select = document.getElementById("subfolder");
     if (!select || !name) return;
     var match = Array.prototype.some.call(select.options, function (o) {
       return o.value === name;
     });
-    if (match) {
-      select.value = name;
-      writeStore(STORE_KEY, name);
-    }
+    if (match) select.value = name;
+  }
+
+  /* While a target is active, a search typed into the masthead (usually the
+     same title spelled the way ThePosterDB spells it) keeps it. */
+  function syncTargetInputs(params) {
+    var form = document.querySelector(".masthead__search");
+    if (!form) return;
+    ["into", "lib", "year"].forEach(function (name) {
+      var input = form.querySelector('input[type="hidden"][name="' + name + '"]');
+      var value = params.get("into") ? params.get(name) : null;
+      if (value) {
+        if (!input) {
+          input = document.createElement("input");
+          input.type = "hidden";
+          input.name = name;
+          form.appendChild(input);
+        }
+        input.value = value;
+      } else if (input) {
+        input.remove();
+      }
+    });
   }
 
   /* The masthead sits outside #main, so htmx never re-renders it. Its
@@ -72,6 +93,7 @@
     var term = document.getElementById("term");
     if (term && document.activeElement !== term) term.value = params.get("term") || "";
     if (params.get("into")) setDestination(params.get("lib"));
+    syncTargetInputs(params);
   }
 
   /* A freshly created folder becomes the selection, so the next click lands
