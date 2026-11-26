@@ -35,7 +35,7 @@ def test_candidates_reasons(tree):
     got = {(c["lib"], c["folder"]): c for c in cleanup.find_candidates(str(assets), index, used)}
     assert got[("anime", "Ajin (2016)")]["reason"] == "empty"
     assert got[("anime", "Ajin (2016)")]["detail"] == "duplicate of Ajin"
-    assert got[("Music", "Empty Artist")]["reason"] == "empty"          # unscanned folder: empties only
+    assert ("Music", "Empty Artist") not in got                         # folder not selected: ignored
     assert got[("Movies", "Gone Film (2019)")]["reason"] == "not-in-plex"
     assert got[("Movies", "Some Collection")]["reason"] == "unmatched"
     assert ("Movies", "Dune (2021)") not in got                         # used by Plex

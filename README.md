@@ -35,6 +35,18 @@ updates on its own a moment later.
 
 ## Libraries
 
+The asset folders ticked in **Settings → Choose folders** are the scope for
+everything:
+- the libraries in the sidebar;
+- the destination dropdown;
+- folder creation;
+- Cleanup.
+
+Each Plex library is matched to its asset folder, by name or by which folder
+holds most of its titles. A library whose folder isn't ticked is ignored
+entirely, not attached to another folder. A folder created from the
+destination dropdown is ticked automatically.
+
 <img src="docs/screenshots/libraries.jpg" alt="Libraries view: sidebar of Plex libraries, poster grid with a status dot on each poster" width="900">
 
 - **Every Plex movie and show library, with its collections.** Each title shows

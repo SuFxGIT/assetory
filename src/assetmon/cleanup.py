@@ -6,8 +6,8 @@ Plex, and empty folders, stay forever unless something removes them.
 
 Candidates (recomputed on every request, never trusted from the client):
 
-- empty      a title folder with nothing in it that no Plex title uses (any
-             top-level folder, scanned or not); "duplicate of X" when a
+- empty      a title folder with nothing in it that no Plex title uses;
+             "duplicate of X" when a
              sibling with the same title holds the posters. Empty folders
              named after a Plex title are placeholders, like the ones Kometa's
              create_asset_folders makes, and are kept.
@@ -79,10 +79,10 @@ def find_candidates(assets_dir, asset_index, used, plex_names=None, collection_f
     """Folders nothing uses.
 
     ``asset_index``: the Libraries scan ({lib: {folder: entry}}), only for
-    the folders selected in Settings. ``used``: {lib: set(folder)} that some
-    Plex title or collection matches. ``plex_names``: {lib: set(folder)}
-    named exactly like a Plex media folder. Top-level folders that are not
-    scanned are still checked for empty title folders.
+    the folders selected in Settings, which are the only ones looked at.
+    ``used``: {lib: set(folder)} that some Plex title or collection matches.
+    ``plex_names``: {lib: set(folder)} named exactly like a Plex media
+    folder.
     """
     plex_names = plex_names or {}
     collection_folders = collection_folders or {}
@@ -98,6 +98,8 @@ def find_candidates(assets_dir, asset_index, used, plex_names=None, collection_f
     for lib in libs:
         lib_name = assets_mod.nfc(lib.name)
         scanned = lib_name in asset_index
+        if not scanned:
+            continue  # only the folders ticked in Settings → Choose folders
         try:
             folders = sorted((e for e in os.scandir(lib.path)
                               if e.is_dir() and not e.name.startswith(".")),

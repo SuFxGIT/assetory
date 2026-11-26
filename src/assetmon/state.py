@@ -27,6 +27,7 @@ class AppState:
         self.snapshot = None          # Plex snapshot dict (see plex.fetch_snapshot)
         self.asset_index = {}
         self.asset_folders = None     # selected top-level dirs at last scan (None = all)
+        self.all_dirs = {}            # every top-level dir -> child names (for mapping)
         self._sanitized = {}          # {lib_dir_key: {sanitized_name: entry}}
         self._libmap = {}             # {library_id: asset dir key | None}
         self._libmap_version = -1
@@ -74,11 +75,14 @@ class AppState:
         new_index = assets_mod.scan_assets(
             settings["assets_dir"],
             include=set(folders) if folders is not None else None)
+        all_dirs = assets_mod.list_dir_names(settings["assets_dir"])
         with self._lock:
-            changed = new_index != self.asset_index or folders != self.asset_folders
+            changed = (new_index != self.asset_index or folders != self.asset_folders
+                       or all_dirs != self.all_dirs)
             if changed:
                 self.asset_index = new_index
                 self.asset_folders = folders
+                self.all_dirs = all_dirs
                 self._sanitized = {k: assets_mod.build_match_maps(v)
                                    for k, v in new_index.items()}
                 self.data_version += 1
@@ -348,16 +352,23 @@ class AppState:
         unmatched (e.g. Plex "TV: Anime" vs asset dir "anime") fall back to content
         overlap: the dir containing the most of the library's item folders wins.
         Multiple libraries may share one dir.
+
+        Every top-level dir is considered, selected or not. A library whose
+        home is an unselected dir maps there and is then ignored (see
+        _lib_assets) rather than being attached to the selected dir that
+        happens to share some titles ("Movies: French" belongs in "french
+        movies", not "Movies").
         """
         mapping = {}
         libs = self.snapshot["libraries"] if self.snapshot else []
-        lower = {k.lower(): k for k in self.asset_index}
-        sanitized_dirs = {assets_mod.sanitize_name(k): k for k in self.asset_index}
+        dirs = self.all_dirs or {k: set(v) for k, v in self.asset_index.items()}
+        lower = {k.lower(): k for k in dirs}
+        sanitized_dirs = {assets_mod.sanitize_name(k): k for k in dirs}
         unmatched = []
         for lib in libs:
             title = assets_mod.nfc(lib["title"])
             key = None
-            if title in self.asset_index:
+            if title in dirs:
                 key = title
             elif title.lower() in lower:
                 key = lower[title.lower()]
@@ -369,8 +380,8 @@ class AppState:
         for lib in unmatched:
             keys = self._item_match_keys(lib["id"])
             best, best_score = None, 0
-            for dir_key, folders in self.asset_index.items():
-                score = len(keys & folders.keys())
+            for dir_key, folders in dirs.items():
+                score = len(keys & set(folders))
                 if score > best_score:
                     best, best_score = dir_key, score
             if best and best_score >= max(3, len(keys) // 20):
@@ -385,9 +396,9 @@ class AppState:
             self._libmap = self._compute_libmap()
             self._libmap_version = self.data_version
         key = self._libmap.get(lib["id"])
-        if key is None:
-            return {}, {}, False
-        return self.asset_index.get(key, {}), self._sanitized.get(key, {}), True
+        if key is None or key not in self.asset_index:
+            return {}, {}, False  # no asset folder, or its folder is not selected
+        return self.asset_index[key], self._sanitized.get(key, {}), True
 
     def sidebar(self):
         with self._lock:
@@ -431,8 +442,10 @@ class AppState:
             return out
 
     def _lib_key(self, lib):
-        """Asset dir name a Plex library maps to (call after _lib_assets)."""
-        return self._libmap.get(lib["id"]) if lib else None
+        """Selected asset dir a Plex library maps to, else None (call after
+        _lib_assets)."""
+        key = self._libmap.get(lib["id"]) if lib else None
+        return key if key in self.asset_index else None
 
     @staticmethod
     def _search(title, year, section, lib_key, entry, fallback_folder):

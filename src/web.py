@@ -5,6 +5,7 @@ Poster sources live in src/providers/; each one renders its own pages with
 these helpers, so a new source does not repeat any of this.
 """
 import asyncio
+import unicodedata
 from pathlib import Path
 from urllib.parse import urlencode
 
@@ -48,10 +49,27 @@ def is_htmx(request: Request) -> bool:
     return request.headers.get("HX-Request") == "true"
 
 
+def selected_folders():
+    """Top-level folders ticked in Settings → Choose folders, or None when
+    nothing has been chosen yet (then every folder counts)."""
+    from src.assetmon.config import get_settings  # late: keeps imports one-way
+    chosen = get_settings()[0]["asset_folders"]
+    return None if chosen is None else {unicodedata.normalize("NFC", n) for n in chosen}
+
+
+def _list_destinations():
+    found = folders.list_subfolders(settings.asset_folder)
+    chosen = selected_folders()
+    if chosen is None:
+        return found
+    return [f for f in found if unicodedata.normalize("NFC", f.name) in chosen]
+
+
 async def subfolders():
-    # Counting titles stats every folder under the asset root: slow on a
-    # spun-down array, so it runs off the event loop.
-    return await asyncio.to_thread(folders.list_subfolders, settings.asset_folder)
+    """Destination folders: the ticked ones only, so the dropdown, the
+    Libraries view and Cleanup all work on the same set. Counting titles
+    stats every folder, so it runs off the event loop."""
+    return await asyncio.to_thread(_list_destinations)
 
 
 async def render(request: Request, full: str, partial: str, ctx: dict) -> HTMLResponse:

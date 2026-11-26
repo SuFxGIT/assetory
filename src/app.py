@@ -7,6 +7,7 @@ every poster in the Libraries view. Shared rendering lives in src/web.py.
 """
 import logging
 import os
+import threading
 from contextlib import asynccontextmanager
 from urllib.parse import urlparse
 
@@ -18,7 +19,8 @@ from fastapi.staticfiles import StaticFiles
 from src import folders
 from src.assetmon import main as assetmon
 from src.providers import DEFAULT, PROVIDERS
-from src.web import BASE_DIR, settings, subfolders, templates, toast
+from src.assetmon import config as assetmon_config
+from src.web import BASE_DIR, selected_folders, settings, subfolders, templates, toast
 
 logging.basicConfig(
     level=getattr(logging, os.environ.get("LOG_LEVEL", "INFO").upper(), logging.INFO),
@@ -123,6 +125,16 @@ async def create_folder(request: Request, name: str = Form(...)):
         created = folders.create_subfolder(settings.asset_folder, name)
     except folders.FolderError as exc:
         return toast(request, "error", "Could not create folder", str(exc), status=400)
+
+    # The dropdown only lists ticked folders: tick the new one so it shows
+    # up, and let the Libraries view start watching it.
+    chosen = selected_folders()
+    if chosen is not None and created.name not in chosen:
+        values, _ = assetmon_config.get_settings()
+        assetmon_config.save_settings({"asset_folders": list(values["asset_folders"]) + [created.name]})
+        after, _ = assetmon_config.get_settings()
+        assetmon.WATCHER.start(after["assets_dir"], after["asset_folders"])
+        threading.Thread(target=assetmon.STATE.rescan_assets, daemon=True).start()
 
     return templates.TemplateResponse(request, "partials/destination.html", {
         "request": request,

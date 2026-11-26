@@ -129,6 +129,29 @@ def scan_assets(assets_dir, include=None):
     return index
 
 
+def list_dir_names(assets_dir):
+    """{top-level dir: set(child folder names)} for EVERY top-level folder,
+    selected or not. Names only, no per-item scan, so it stays cheap. Used to
+    find which asset folder a Plex library belongs to, so a library whose
+    home is an unselected folder is not attached to a selected one instead.
+    """
+    out = {}
+    if not assets_dir or not os.path.isdir(assets_dir):
+        return out
+    try:
+        tops = [e for e in os.scandir(assets_dir) if e.is_dir() and not e.name.startswith(".")]
+    except OSError:
+        return out
+    for top in tops:
+        try:
+            with os.scandir(top.path) as it:
+                out[nfc(top.name)] = {nfc(e.name) for e in it
+                                      if e.is_dir() and not e.name.startswith(".")}
+        except OSError:
+            out[nfc(top.name)] = set()
+    return out
+
+
 def list_library_dirs(assets_dir):
     """Top-level non-hidden directories of assets_dir with their subfolder counts.
 
