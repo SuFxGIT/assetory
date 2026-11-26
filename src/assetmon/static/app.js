@@ -1084,34 +1084,47 @@ function formatBytes(n) {
   return `${n} B`;
 }
 
+/* Settings status rows: a main line and a smaller detail line. */
+function setStatus(id, main, sub, ok) {
+  const box = $(id);
+  box.querySelector(".status__main").textContent = main || "";
+  box.querySelector(".status__sub").textContent = sub || "";
+  box.classList.toggle("is-ok", Boolean(ok));
+}
+
+const shortDate = (iso) => new Date(iso).toLocaleString(undefined,
+  { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+
 async function refreshCacheSummary(note) {
-  const el = $("#cache-summary");
   try {
     const c = await api("api/cache");
-    let text = `Thumbnail cache: ${c.files} files, ${formatBytes(c.bytes)}`;
-    if (note) text += ` · ${note}`;
-    else if (c.last_cleanup) {
-      text += " · last cleaned " + new Date(c.last_cleanup).toLocaleString(undefined,
-        { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
-    }
-    el.textContent = text;
+    setStatus("#cache-summary",
+      `${c.files.toLocaleString()} thumbnails · ${formatBytes(c.bytes)}`,
+      note || (c.last_cleanup ? `Last cleaned ${shortDate(c.last_cleanup)}` : "Not cleaned yet"));
   } catch {
-    el.textContent = "";
+    setStatus("#cache-summary", "", "");
   }
 }
 
 async function refreshMissingFolders(note) {
-  const el = $("#folders-missing-summary");
   const btn = $("#folders-create-btn");
   try {
     const m = await api("api/folders/missing");
-    el.textContent = (note ? note + " · " : "") + (m.count
-      ? `${m.count} title${m.count === 1 ? "" : "s"} without a folder`
-      : "Every title has a folder");
-    el.title = m.sample.join("\n");
-    btn.disabled = !m.count;
+    if (m.count) {
+      setStatus("#folders-missing-summary",
+        `${m.count.toLocaleString()} title${m.count === 1 ? "" : "s"} without a folder`,
+        note || `e.g. ${m.sample[0]}`);
+      btn.disabled = false;
+      btn.title = "Create an empty folder for each of them now";
+    } else {
+      // Nothing to create: say so, so the greyed-out button makes sense.
+      setStatus("#folders-missing-summary", "Every title has a folder",
+        note || "Create now becomes available when a title is missing one.", true);
+      btn.disabled = true;
+      btn.title = "Nothing to create: every Plex title has an asset folder";
+    }
   } catch {
-    el.textContent = "";
+    setStatus("#folders-missing-summary", "", "");
   }
 }
 
@@ -1120,9 +1133,9 @@ async function createFoldersNow() {
   btn.disabled = true;
   try {
     const r = await api("api/folders/create", { method: "POST" });
-    await refreshMissingFolders(`created ${r.created}`);
+    await refreshMissingFolders(`Created ${r.created} folder${r.created === 1 ? "" : "s"}.`);
   } catch {
-    $("#folders-missing-summary").textContent = "Creating folders failed.";
+    setStatus("#folders-missing-summary", "Creating folders failed.", "");
     btn.disabled = false;
   }
 }
@@ -1133,9 +1146,10 @@ async function cleanCacheNow() {
   try {
     const r = await api("api/cache/cleanup", { method: "POST" });
     await refreshCacheSummary(r.removed
-      ? `removed ${r.removed} (${formatBytes(r.freed)})` : "nothing to remove");
+      ? `Removed ${r.removed.toLocaleString()} (${formatBytes(r.freed)}) just now`
+      : "Nothing to remove just now");
   } catch {
-    $("#cache-summary").textContent = "Cleanup failed.";
+    setStatus("#cache-summary", "Cleanup failed.", "");
   } finally {
     btn.disabled = false;
   }

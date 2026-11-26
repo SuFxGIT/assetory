@@ -122,8 +122,10 @@
           <span class="toggle__text">Create missing asset folders
             <small>Like Kometa's create_asset_folders: after each sync, every Plex title without an asset folder gets an empty one, named after its media folder.</small></span>
         </label>
-        <div class="field-row cache-row">
-          <span id="folders-missing-summary" class="origin"></span>
+        <div class="status-row">
+          <div class="status" id="folders-missing-summary">
+            <span class="status__main"></span><span class="status__sub"></span>
+          </div>
           <button type="button" id="folders-create-btn">Create now</button>
         </div>
       </div>
@@ -134,8 +136,10 @@
           <span class="toggle__text">Clean up old thumbnails automatically
             <small>Once a day, removes thumbnails of posters that were replaced or deleted.</small></span>
         </label>
-        <div class="field-row cache-row">
-          <span id="cache-summary" class="origin"></span>
+        <div class="status-row">
+          <div class="status" id="cache-summary">
+            <span class="status__main"></span><span class="status__sub"></span>
+          </div>
           <button type="button" id="cache-clean-btn">Clean now</button>
         </div>
       </div>
