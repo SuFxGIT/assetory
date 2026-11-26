@@ -88,7 +88,11 @@ destination dropdown is ticked automatically.
 
 ## Activity
 
-**Activity** (in the sidebar, under Housekeeping) lists everything Assetory
+The last five actions are always in **Recent activity** at the bottom of
+the sidebar, with a badge for new ones and **View all** to open the full
+page. On phones, where the sidebar becomes tabs, Activity is a tab instead.
+
+**Activity** lists everything Assetory
 did, newest first, grouped by day, with the exact folders and files each
 action touched:
 - posters saved or replaced, with their paths;

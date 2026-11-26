@@ -639,6 +639,36 @@ body.is-home > main.sheet { flex: 1 1 auto; min-height: 0; max-width: none; padd
 .am .coll-action.primary:hover { background: #f0c46a; }
 .am #coll-header.is-missing .coll-thumb { border-color: rgb(233 180 76 / 0.5); }
 
+/* ── Recent activity (sidebar) ──────────────────────────────────────── */
+.am .only-phone { display: none; }
+.am #side-activity { flex: none; border-top: 1px solid var(--border); padding: 8px 0 6px; }
+.am .sa-head { display: flex; align-items: center; gap: 8px; padding: 0 12px 4px 0; }
+.am .sa-head .side-label { padding: 2px 0 2px 12px; }
+.am .sa-all {
+  margin-left: auto; height: auto; padding: 0; border: 0; background: none;
+  color: var(--signal); font-size: 11px; font-weight: 600;
+}
+.am .sa-all:hover { background: none; text-decoration: underline; }
+.am .sa-list { display: flex; flex-direction: column; }
+.am .sa-item {
+  display: grid; grid-template-columns: 8px minmax(0, 1fr); align-items: start; gap: 8px;
+  width: 100%; height: auto; padding: 5px 12px;
+  border: 0; border-radius: 0; background: none; text-align: left;
+}
+.am .sa-item:hover { background: var(--bg-hover); }
+.am .sa-dot { width: 7px; height: 7px; margin-top: 5px; border-radius: 50%; background: var(--k, var(--text-dim)); }
+.am .sa-text { display: flex; flex-direction: column; min-width: 0; gap: 1px; }
+.am .sa-sum {
+  font-size: 12px; line-height: 1.3; color: var(--archive-paper);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.am .sa-meta {
+  font-family: var(--font-mono); font-size: 10.5px; color: var(--text-dim);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.am .sa-item.is-error .sa-sum { color: var(--red); }
+.am .sa-empty { padding: 4px 12px 6px; font-size: 11.5px; color: var(--text-dim); }
+
 /* ── Activity ─────────────────────────────────────────────────────────── */
 .am #activity-view { max-width: 72rem; }
 .am .count.badge-new { background: var(--signal); color: var(--signal-ink); font-weight: 600; }
@@ -798,6 +828,8 @@ body.is-home > main.sheet { flex: 1 1 auto; min-height: 0; max-width: none; padd
   .am .lib-icon { display: none; }
   .am .side-tools { margin: 0; padding: 0; border: 0; display: contents; }
   .am .side-label { display: none; }
+  .am #side-activity { display: none; }
+  .am .only-phone { display: flex; }
   .am .cl-head { flex-direction: column; align-items: flex-start; }
   .am .cl-row { grid-template-columns: 16px 30px minmax(0, 1fr); }
   .am .cl-row .cl-badge, .am .cl-row .cl-size { display: none; }

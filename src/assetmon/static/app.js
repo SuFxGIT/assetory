@@ -24,6 +24,7 @@ const state = {
   activityKind: "",        // filter: "" = everything
   activityNew: 0,          // entries since the Activity page was last opened
   activityLatest: null,
+  recent: null,            // newest few entries for the sidebar panel
 };
 const ACTIVITY_SEEN_KEY = "am-activity-seen";
 {
@@ -229,7 +230,9 @@ function renderSidebar() {
   row.addEventListener("click", () => selectView(CLEANUP_VIEW));
 
   const arow = document.createElement("div");
-  arow.className = "lib-row tool-row" + (state.view?.kind === "activity" ? " active" : "");
+  // On wide screens the Recent activity panel replaces this row; phones,
+  // where the sidebar is a strip of tabs, keep it.
+  arow.className = "lib-row tool-row only-phone" + (state.view?.kind === "activity" ? " active" : "");
   const achev = document.createElement("span");
   achev.className = "chev";
   const aicon = document.createElement("span");
@@ -249,6 +252,7 @@ function renderSidebar() {
   arow.addEventListener("click", () => selectView(ACTIVITY_VIEW));
   tools.append(head, row, arow);
   nav.append(tools);
+  renderSideActivity();
 }
 
 function applyCollFilter(collList, text) {
@@ -1129,6 +1133,74 @@ function activityRow(e, when) {
   return row;
 }
 
+/* ---------------- recent activity (sidebar) ---------------- */
+
+/* The last few actions, always visible under the libraries, so background
+   work (folders created after a sync, a cleanup) shows up without opening
+   the Activity page. */
+const RECENT_COUNT = 5;
+
+function timeAgo(iso) {
+  const s = Math.max(0, (Date.now() - new Date(iso)) / 1000);
+  if (s < 60) return "just now";
+  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
+  const d = Math.floor(s / 86400);
+  return d === 1 ? "yesterday" : `${d} days ago`;
+}
+
+async function loadRecent() {
+  try {
+    state.recent = (await api(`api/activity?limit=${RECENT_COUNT}`)).entries;
+  } catch {
+    state.recent = state.recent || [];
+  }
+  renderSideActivity();
+}
+
+function renderSideActivity() {
+  const box = $("#side-activity");
+  if (!box) return;
+  box.textContent = "";
+  const head = el("div", "sa-head");
+  head.append(el("span", "side-label", "Recent activity"));
+  if (state.activityNew && state.view?.kind !== "activity") {
+    const badge = el("span", "count badge-new",
+      state.activityNew > 99 ? "99+" : String(state.activityNew));
+    badge.title = `${state.activityNew} new since you last opened Activity`;
+    head.append(badge);
+  }
+  const all = el("button", "sa-all", "View all");
+  all.type = "button";
+  all.addEventListener("click", () => selectView(ACTIVITY_VIEW));
+  head.append(all);
+  box.append(head);
+
+  const list = el("div", "sa-list");
+  if (!state.recent) {
+    list.append(el("div", "sa-empty", "Loading…"));
+  } else if (!state.recent.length) {
+    list.append(el("div", "sa-empty", "Nothing yet"));
+  } else {
+    for (const e of state.recent) {
+      const item = el("button", `sa-item k-${e.kind}` + (e.level === "error" ? " is-error" : ""));
+      item.type = "button";
+      item.title = [e.summary, ...e.items.slice(0, 6)].join("\n") +
+        (e.count > 6 ? `\n… and ${e.count - 6} more` : "");
+      const text = el("span", "sa-text");
+      text.append(el("span", "sa-sum", e.summary));
+      const meta = [timeAgo(e.ts)];
+      if (e.count === 1) meta.push(e.items[0]);
+      else if (e.count > 1) meta.push(`${e.items[0]} +${e.count - 1}`);
+      text.append(el("span", "sa-meta", meta.join(" · ")));
+      item.append(el("span", "sa-dot"), text);
+      item.addEventListener("click", () => selectView(ACTIVITY_VIEW));
+      list.append(item);
+    }
+  }
+  box.append(list);
+}
+
 /* ---------------- view / data loading ---------------- */
 
 async function selectView(view) {
@@ -1255,6 +1327,7 @@ async function pollStatus() {
 
   if (st.activity_latest !== state.activityLatest) {
     refreshActivityBadge(st.activity_latest);
+    loadRecent();
     if (state.view?.kind === "activity") loadActivity();
   }
   if (st.data_version !== state.dataVersion) {
@@ -1627,6 +1700,7 @@ document.addEventListener("keydown", (e) => {
 
 (async function init() {
   await pollStatus();
+  setInterval(renderSideActivity, 30000);   // keeps "2 min ago" current
   await loadSidebar();
   // The sidebar shows how many folders await cleanup; fetch it quietly.
   if (state.view?.kind !== "cleanup") {

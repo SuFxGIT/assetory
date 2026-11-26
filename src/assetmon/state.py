@@ -20,6 +20,15 @@ log = logging.getLogger("asset-monitor.state")
 STATE_FILE = os.path.join(CONFIG_DIR, "state.json")
 
 
+def _size(n):
+    """1.2 MB / 340 KB / 512 B, for activity summaries."""
+    if n >= 1_048_576:
+        return f"{n / 1_048_576:.1f} MB"
+    if n >= 1024:
+        return f"{round(n / 1024)} KB"
+    return f"{n} B"
+
+
 class AppState:
     def __init__(self):
         self._lock = threading.RLock()
@@ -311,7 +320,7 @@ class AppState:
         removed, freed = thumbs.cleanup(settings["assets_dir"], self.poster_paths())
         if removed or trigger == "Clean now":
             activity.record("thumbnails",
-                            f"Removed {removed:,} stale thumbnails ({freed / 1_048_576:.1f} MB)"
+                            f"Removed {removed:,} stale thumbnails ({_size(freed)})"
                             if removed else "Thumbnail cache checked: nothing stale",
                             trigger=trigger)
         with self._lock:
