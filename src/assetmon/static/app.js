@@ -1060,6 +1060,7 @@ async function openSettings() {
     else el.value = value;
   }
   refreshCacheSummary();
+  refreshMissingFolders();
   for (const el of document.querySelectorAll(".origin")) {
     const src = sources[el.dataset.originFor];
     el.textContent = src === "env" ? "from environment" : src === "user" ? "saved" : "";
@@ -1096,6 +1097,33 @@ async function refreshCacheSummary(note) {
     el.textContent = text;
   } catch {
     el.textContent = "";
+  }
+}
+
+async function refreshMissingFolders(note) {
+  const el = $("#folders-missing-summary");
+  const btn = $("#folders-create-btn");
+  try {
+    const m = await api("api/folders/missing");
+    el.textContent = (note ? note + " · " : "") + (m.count
+      ? `${m.count} title${m.count === 1 ? "" : "s"} without a folder`
+      : "Every title has a folder");
+    el.title = m.sample.join("\n");
+    btn.disabled = !m.count;
+  } catch {
+    el.textContent = "";
+  }
+}
+
+async function createFoldersNow() {
+  const btn = $("#folders-create-btn");
+  btn.disabled = true;
+  try {
+    const r = await api("api/folders/create", { method: "POST" });
+    await refreshMissingFolders(`created ${r.created}`);
+  } catch {
+    $("#folders-missing-summary").textContent = "Creating folders failed.";
+    btn.disabled = false;
   }
 }
 
@@ -1304,6 +1332,7 @@ $("#modal-overlay").addEventListener("click", (e) => {
 });
 $("#settings-form").addEventListener("submit", saveSettings);
 $("#cache-clean-btn").addEventListener("click", cleanCacheNow);
+$("#folders-create-btn").addEventListener("click", createFoldersNow);
 $("#choose-folders-btn").addEventListener("click", () => { closeSettings(); openFolders(); });
 $("#folders-banner-link").addEventListener("click", () => openFolders());
 $("#folders-cancel").addEventListener("click", closeFolders);

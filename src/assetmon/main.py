@@ -243,6 +243,23 @@ async def api_cleanup_merge(request: Request):
     return {"merged": merged, "failed": failed}
 
 
+@app.get("/api/folders/missing")
+def api_folders_missing():
+    """Titles that would get an empty asset folder (preview)."""
+    missing = STATE.missing_folders()
+    by_lib = {}
+    for lib, _ in missing:
+        by_lib[lib] = by_lib.get(lib, 0) + 1
+    return {"count": len(missing), "by_library": by_lib,
+            "sample": [f"{lib}/{folder}" for lib, folder in missing[:8]]}
+
+
+@app.post("/api/folders/create")
+async def api_folders_create():
+    created = await asyncio.to_thread(STATE.create_missing_folders)
+    return {"created": created}
+
+
 @app.get("/api/trash")
 def api_trash():
     return {"items": cleanup_mod.list_trash(), "available": cleanup_mod.trash_available(),
@@ -313,6 +330,8 @@ async def api_put_settings(request: Request):
     config.save_settings(changes)
     after, _ = config.get_settings()
 
+    if after["create_asset_folders"] and not before["create_asset_folders"]:
+        threading.Thread(target=STATE.create_missing_folders, daemon=True).start()
     if (after["assets_dir"] != before["assets_dir"]
             or after["asset_folders"] != before["asset_folders"]):
         WATCHER.start(after["assets_dir"], after["asset_folders"])

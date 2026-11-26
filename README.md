@@ -55,6 +55,11 @@ updates on its own a moment later.
   which top-level asset folders to scan. **Clean up old thumbnails
   automatically** (on by default) removes, once a day, cached thumbnails of
   posters that were replaced or deleted. **Clean now** does it immediately.
+- **Create missing asset folders** (off by default) does what Kometa's
+  `create_asset_folders` does. After each sync, every Plex title without an
+  asset folder gets an empty one, named after its media folder (the name
+  Kometa looks for). **Create now** shows how many titles lack a folder and
+  creates them.
 
 <p>
   <img src="docs/screenshots/seasons.jpg" alt="Season posters of a show, one missing" width="445">
@@ -134,7 +139,7 @@ nothing uses, grouped by library, for you to review:
 | | What it is | What Clean up does | Ticked by default |
 |---|---|---|---|
 | **Misplaced** | An empty folder named after Plex's media folder (the one Kometa reads), while a sibling with the same title holds the posters, e.g. `Ajin (2016)` empty next to `Ajin` | Moves the posters into the Plex folder and removes the emptied sibling | yes |
-| **Empty** | A title folder with nothing in it, in any top-level folder | Moves it to the trash | yes |
+| **Empty** | A title folder with nothing in it that no Plex title uses, in any top-level folder. Empty folders named after a Plex title are placeholders and are kept | Moves it to the trash | yes |
 | **Not in Plex** | Has posters, has a year, but no Plex title matches it | Moves it to the trash | no |
 | **Unmatched** | Has posters but no year. Often Kometa collection art for a collection Plex doesn't have yet | Moves it to the trash | no |
 
@@ -238,6 +243,7 @@ takes priority over them.
 | `SYNC_INTERVAL_MINUTES` | `360` | Plex sync interval. A failed sync is retried after 15 minutes |
 | `ASSET_FOLDERS` | | Comma-separated top-level folders to scan. If unset, it scans all of them and the app asks you to choose |
 | `THUMB_CLEANUP` | `true` | Daily cleanup of stale cached thumbnails (also a toggle in Settings) |
+| `CREATE_ASSET_FOLDERS` | `false` | Create an empty asset folder for every Plex title without one, after each sync (also a toggle in Settings) |
 | `TRASH_DIR` | `/trash` | Cleanup's trash folder |
 | `TRASH_DAYS` | `30` | How long trashed folders are kept |
 | `PORT` | `8080` | Container-side port |

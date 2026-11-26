@@ -117,6 +117,18 @@
       </label>
       <div class="settings-section">
         <label class="toggle">
+          <input type="checkbox" name="create_asset_folders" role="switch">
+          <span class="toggle__track" aria-hidden="true"><span class="toggle__thumb"></span></span>
+          <span class="toggle__text">Create missing asset folders
+            <small>Like Kometa's create_asset_folders: after each sync, every Plex title without an asset folder gets an empty one, named after its media folder.</small></span>
+        </label>
+        <div class="field-row cache-row">
+          <span id="folders-missing-summary" class="origin"></span>
+          <button type="button" id="folders-create-btn">Create now</button>
+        </div>
+      </div>
+      <div class="settings-section">
+        <label class="toggle">
           <input type="checkbox" name="thumb_cleanup" role="switch">
           <span class="toggle__track" aria-hidden="true"><span class="toggle__thumb"></span></span>
           <span class="toggle__text">Clean up old thumbnails automatically

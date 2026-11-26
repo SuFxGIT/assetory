@@ -104,6 +104,8 @@ class AppState:
                 self.last_sync_error = None
             self._persist()
             self.rescan_assets()
+            if get_settings()[0]["create_asset_folders"]:
+                self.create_missing_folders()
         except Exception as e:
             log.error("Sync failed: %s", e)
             with self._lock:
@@ -156,6 +158,60 @@ class AppState:
                 if lib:
                     mark(lib, [coll["title"]])
         return used
+
+    def missing_folders(self):
+        """[(asset library dir, folder)] for Plex titles with no asset folder.
+
+        The folder is named after the title's media folder, which is what
+        Kometa looks for, in the asset library the Libraries view maps the
+        Plex library to. Titles whose library has no asset folder, or whose
+        media folder Plex does not report, are skipped.
+        """
+        out = []
+        with self._lock:
+            if not self.snapshot:
+                return out
+            libs = {l["id"]: l for l in self.snapshot["libraries"]}
+            seen = set()
+            for item in self.snapshot["items"].values():
+                lib = libs.get(item["library_id"])
+                if not lib:
+                    continue
+                idx, sanitized, found = self._lib_assets(lib)
+                key = self._lib_key(lib)
+                if not found or not key:
+                    continue
+                if assets_mod.find_entry(idx, sanitized, self._candidates(item)):
+                    continue
+                folder = assets_mod.nfc((item.get("folders") or [""])[0]).strip()
+                if (not folder or folder in (".", "..") or folder.startswith(".")
+                        or "/" in folder or "\\" in folder or "\x00" in folder):
+                    continue
+                if (key, folder) not in seen:
+                    seen.add((key, folder))
+                    out.append((key, folder))
+        return sorted(out, key=lambda kf: (kf[0].lower(), kf[1].lower()))
+
+    def create_missing_folders(self):
+        """Create the folders missing_folders() lists. Returns how many."""
+        settings, _ = get_settings()
+        base = settings["assets_dir"]
+        created = 0
+        for lib, folder in self.missing_folders():
+            path = os.path.join(base, lib, folder)
+            if not os.path.isdir(os.path.join(base, lib)):
+                continue
+            try:
+                os.mkdir(path)
+                created += 1
+            except FileExistsError:
+                pass
+            except OSError as e:
+                log.warning("Could not create asset folder %s: %s", path, e)
+        if created:
+            log.info("Created %d empty asset folders for titles without one", created)
+            self.rescan_assets()
+        return created
 
     def plex_folder_names(self):
         """{asset library dir: set(folder)} named exactly like a Plex media

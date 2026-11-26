@@ -6,9 +6,11 @@ Plex, and empty folders, stay forever unless something removes them.
 
 Candidates (recomputed on every request, never trusted from the client):
 
-- empty      a title folder with nothing in it (any top-level folder,
-             scanned or not); "duplicate of X" when a sibling with the same
-             title holds the posters
+- empty      a title folder with nothing in it that no Plex title uses (any
+             top-level folder, scanned or not); "duplicate of X" when a
+             sibling with the same title holds the posters. Empty folders
+             named after a Plex title are placeholders, like the ones Kometa's
+             create_asset_folders makes, and are kept.
 - not-in-plex    a folder with images that no Plex title or collection
              matches, and whose name carries a year
 - unmatched  the same without a year: often Kometa collection art for a
@@ -143,6 +145,8 @@ def find_candidates(assets_dir, asset_index, used, plex_names=None):
                 continue
             if name in merged_from:
                 continue  # offered as the source of a merge above
+            if empty and scanned and (name in lib_plex or name in lib_used):
+                continue  # a placeholder for a Plex title, as Kometa makes them
             if empty:
                 twin = populated.get(_base_title(name))
                 item["reason"] = "empty"

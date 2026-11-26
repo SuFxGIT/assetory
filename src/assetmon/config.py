@@ -26,6 +26,9 @@ DEFAULTS = {
     "sync_interval_minutes": 360,
     # Delete cached thumbnails whose poster was replaced or removed, once a day.
     "thumb_cleanup": True,
+    # Like Kometa's create_asset_folders: an empty folder, named after the
+    # Plex media folder, for every title that has none. Runs after each sync.
+    "create_asset_folders": False,
 }
 
 ENV_MAP = {
@@ -37,9 +40,11 @@ ENV_MAP = {
     "asset_folders": "ASSET_FOLDERS",  # comma-separated
     "sync_interval_minutes": "SYNC_INTERVAL_MINUTES",
     "thumb_cleanup": "THUMB_CLEANUP",
+    "create_asset_folders": "CREATE_ASSET_FOLDERS",
 }
 
 SECRET_KEYS = {"plex_token", "tmdb_api_key"}
+BOOL_KEYS = {"thumb_cleanup", "create_asset_folders"}
 MASK = "••••••••"
 
 _lock = threading.Lock()
@@ -56,7 +61,7 @@ def _coerce(key, value):
         return value if value in ("plex", "tmdb") else DEFAULTS[key]
     if key == "asset_folders":
         return _coerce_folders(value)
-    if key == "thumb_cleanup":
+    if key in BOOL_KEYS:
         if isinstance(value, bool):
             return value
         return str(value).strip().lower() not in ("0", "false", "no", "off")

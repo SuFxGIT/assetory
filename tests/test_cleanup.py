@@ -100,3 +100,14 @@ def test_misplaced_posters_merge_into_plex_folder(tmp_path, monkeypatch):
     merged, failed = cleanup.merge(str(assets), [{"lib": "anime", "folder": "A Little Princess Sara (1985)"}], cands)
     assert not failed and (assets / "anime/A Little Princess Sara (1985)/poster.png").exists()
     assert not (assets / "anime/A Little Princess Sara").exists()
+
+
+def test_placeholder_folders_are_kept(tmp_path, monkeypatch):
+    assets = tmp_path / "assets"
+    monkeypatch.setattr(cleanup, "TRASH_DIR", str(tmp_path / "trash"))
+    (assets / "Movies/Heat (1995)").mkdir(parents=True)        # empty, Plex's folder: keep
+    (assets / "Movies/Old Leftover (2001)").mkdir()            # empty, nothing uses it
+    index = {"Movies": {"Heat (1995)": {}, "Old Leftover (2001)": {}}}
+    cands = cleanup.find_candidates(str(assets), index, {"Movies": {"Heat (1995)"}},
+                                    {"Movies": {"Heat (1995)"}})
+    assert [c["folder"] for c in cands] == ["Old Leftover (2001)"]
