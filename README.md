@@ -174,10 +174,20 @@ nothing uses, grouped by library, for you to review:
 
 | | What it is | What Clean up does | Ticked by default |
 |---|---|---|---|
-| **Misplaced** | An empty folder named after Plex's media folder (the one Kometa reads), while a sibling with the same title holds the posters, e.g. `Ajin (2016)` empty next to `Ajin` | Moves the posters into the Plex folder and removes the emptied sibling | yes |
+| **Misplaced** | Posters in a folder Kometa doesn't read, while the folder it does read is empty or missing. Titles: `Ajin (2016)` (Plex's media folder) empty next to `Ajin`. Collections: `Mission: Impossible` holds the art, but Kometa reads `Mission Impossible` (see below) | Moves the posters into the folder Kometa reads, creating it if needed | yes |
 | **Empty** | A title folder with nothing in it that no Plex title uses, in any top-level folder. Empty folders named after a Plex title are placeholders and are kept | Moves it to the trash | yes |
 | **Not in Plex** | Has posters, has a year, but no Plex title matches it | Moves it to the trash | no |
 | **Unmatched** | Has posters but no year. Often Kometa collection art for a collection Plex doesn't have yet | Moves it to the trash | no |
+
+**Collection folder names.** Kometa first makes a collection's name valid as
+a folder name, then looks for its asset folder: characters like `:` `?` `*`
+are removed and trailing dots and spaces stripped. So `Mission: Impossible`
+is read from `Mission Impossible`, `Before...` from `Before`, and
+`Monsters, Inc.` from `Monsters, Inc`. A folder named exactly like the
+collection is ignored. Assetory follows the same rule everywhere: a
+collection only counts as having a poster if that folder has one, new
+collection folders get that name, and Cleanup offers to merge look-alike
+folders into it.
 
 Nothing is deleted outright. Folders move to the trash at
 `/trash/<date_time>/<library>/<folder>` and can be restored from the

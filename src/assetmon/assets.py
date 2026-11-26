@@ -28,6 +28,24 @@ def sanitize_name(name):
     return re.sub(r"\s+", " ", _SANITIZE_RE.sub("", nfc(name))).strip().lower()
 
 
+# Characters Kometa (pathvalidate) drops from a collection name to get its
+# asset folder name.
+_KOMETA_INVALID_RE = re.compile(r'[\\/:*?"<>|\x00-\x1f]')
+
+
+def kometa_folder_name(name):
+    """The asset folder Kometa reads for a collection called ``name``.
+
+    Kometa makes the name a valid folder name first: characters like ``:``
+    and ``?`` are removed and trailing dots and spaces stripped. Its own log
+    shows it ("Log Folder Name: Mission: Impossible is invalid using Mission
+    Impossible"). So "Before..." is read from "Before", "Monsters, Inc."
+    from "Monsters, Inc", "Spider-Man: Spider-Verse" from "Spider-Man
+    Spider-Verse". A folder named exactly like the collection is ignored.
+    """
+    return _KOMETA_INVALID_RE.sub("", nfc(name)).strip().rstrip(" .")
+
+
 def loose_name(name):
     """Punctuation-insensitive view of a name, for last-resort matching.
 

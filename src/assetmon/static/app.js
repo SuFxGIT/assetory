@@ -641,7 +641,7 @@ function showNotice(html) {
    with the "Cleanup Assets" user script) and can be restored from it. */
 
 const REASONS = {
-  "misplaced": { label: "Misplaced", hint: "Plex uses this empty folder; its posters are in a sibling. Merging moves them in." },
+  "misplaced": { label: "Misplaced", hint: "The posters are in a folder Kometa doesn't read. Merging moves them into the one it does." },
   "empty": { label: "Empty", hint: "No files at all" },
   "not-in-plex": { label: "Not in Plex", hint: "Has posters; no Plex title matches it" },
   "unmatched": { label: "Unmatched", hint: "Has posters, no year: may be Kometa collection art" },

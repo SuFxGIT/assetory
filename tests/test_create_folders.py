@@ -20,7 +20,7 @@ def make_state():
         "collections": {
             "c1": {"id": "c1", "library_id": "1", "title": "Dune Collection", "children": ["a"]},   # missing
             "c2": {"id": "c2", "library_id": "1", "title": "Dune (2021)", "children": []},          # has one
-            "c3": {"id": "c3", "library_id": "1", "title": "AC/DC Films", "children": []},          # unusable name
+            "c3": {"id": "c3", "library_id": "1", "title": "Mission: Impossible", "children": []},  # Kometa name
         },
     }
     st.asset_index = {"Movies": {"Dune (2021)": {"folder": "Dune (2021)", "poster": None,
@@ -34,6 +34,7 @@ def test_missing_folders_titles_then_collections():
     assert make_state().missing_folders() == [
         ("Movies", "Heat (1995) {imdb-tt0113277}", "title"),
         ("Movies", "Dune Collection", "collection"),
+        ("Movies", "Mission Impossible", "collection"),   # the folder-safe name Kometa reads
     ]
 
 

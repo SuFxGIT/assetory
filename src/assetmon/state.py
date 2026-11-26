@@ -165,8 +165,12 @@ class AppState:
                         mark(lib, [cand])
             for coll in self.snapshot["collections"].values():
                 lib = libs.get(coll["library_id"])
-                if lib:
-                    mark(lib, [coll["title"]])
+                if not lib:
+                    continue
+                idx, _, found = self._lib_assets(lib)
+                folder = assets_mod.kometa_folder_name(coll["title"])
+                if found and folder in idx:
+                    used.setdefault(self._lib_key(lib), set()).add(folder)
         return used
 
     def missing_folders(self):
@@ -194,7 +198,10 @@ class AppState:
                 key = self._lib_key(lib)
                 if not found or not key:
                     return
-                if assets_mod.find_entry(idx, sanitized, candidates):
+                if kind == "collection":
+                    if folder in idx:      # Kometa reads exactly this name
+                        return
+                elif assets_mod.find_entry(idx, sanitized, candidates):
                     return
                 folder = assets_mod.nfc(folder or "").strip()
                 if usable(folder) and (key, folder) not in seen:
@@ -208,7 +215,7 @@ class AppState:
             for coll in self.snapshot["collections"].values():
                 lib = libs.get(coll["library_id"])
                 if lib:
-                    consider(lib, [coll["title"]], coll["title"], "collection")
+                    consider(lib, None, assets_mod.kometa_folder_name(coll["title"]), "collection")
         return sorted(out, key=lambda x: (x[0].lower(), x[2] != "title", x[1].lower()))
 
     def create_missing_folders(self, trigger=""):
@@ -263,8 +270,10 @@ class AppState:
         return names
 
     def collection_folders(self):
-        """{asset library dir: set(folder)} that a Plex collection matches.
-        These hold collection art and must never be merged into a title."""
+        """{asset library dir: {Kometa folder: collection title}} for every Plex
+        collection, whether the folder exists yet or not. These hold (or
+        should hold) collection art: never merged into a title, and the
+        target of a misplaced collection poster."""
         out = {}
         with self._lock:
             if not self.snapshot:
@@ -274,12 +283,11 @@ class AppState:
                 lib = libs.get(coll["library_id"])
                 if not lib:
                     continue
-                idx, sanitized, found = self._lib_assets(lib)
+                _, _, found = self._lib_assets(lib)
                 if not found:
                     continue
-                entry = assets_mod.find_entry(idx, sanitized, [coll["title"]])
-                if entry:
-                    out.setdefault(self._lib_key(lib), set()).add(entry["folder"])
+                out.setdefault(self._lib_key(lib), {})[
+                    assets_mod.kometa_folder_name(coll["title"])] = coll["title"]
         return out
 
     def asset_index_snapshot(self):
@@ -417,7 +425,8 @@ class AppState:
                 colls = []
                 for coll in sorted(collections_by_lib.get(lib["id"], []),
                                    key=lambda c: c["title"].lower()):
-                    entry = assets_mod.find_entry(lib_index, sanitized, [coll["title"]])
+                    # Only the folder Kometa reads counts (see kometa_folder_name).
+                    entry = lib_index.get(assets_mod.kometa_folder_name(coll["title"]))
                     poster_rel = entry["poster"] if entry else None
                     colls.append({
                         "id": coll["id"],
@@ -427,7 +436,8 @@ class AppState:
                         "thumb": (f"/assets/api/thumb?rel={quote(poster_rel)}"
                                   f"&v={entry.get('poster_mtime', 0)}") if poster_rel else None,
                         "search": self._search(coll["title"], None, "collections",
-                                               lib_key, entry, coll["title"]),
+                                               lib_key, entry,
+                                               assets_mod.kometa_folder_name(coll["title"])),
                     })
                 item_count = sum(1 for it in self.snapshot["items"].values()
                                  if it["library_id"] == lib["id"])

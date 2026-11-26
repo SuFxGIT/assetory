@@ -124,5 +124,29 @@ def test_collection_art_is_never_merged_into_a_film(tmp_path, monkeypatch):
         str(assets), index,
         used={"Movies": {"Batman (1989)", "Batman"}},
         plex_names={"Movies": {"Batman (1989)"}},
-        collection_folders={"Movies": {"Batman"}})
+        collection_folders={"Movies": {"Batman": "Batman"}})
     assert not [c for c in cands if c["reason"] == "misplaced"]
+
+
+def test_collection_poster_moves_to_the_folder_kometa_reads(tmp_path, monkeypatch):
+    assets = tmp_path / "assets"
+    monkeypatch.setattr(cleanup, "TRASH_DIR", str(tmp_path / "trash"))
+    (assets / "Movies/Mission: Impossible").mkdir(parents=True)          # raw name: Kometa ignores it
+    (assets / "Movies/Mission: Impossible/poster.png").write_bytes(b"x")
+    (assets / "Movies/Monsters, Inc.").mkdir()
+    (assets / "Movies/Monsters, Inc./poster.png").write_bytes(b"x")
+    (assets / "Movies/Monsters, Inc").mkdir()                            # Kometa's folder, empty
+    index = {"Movies": {"Mission: Impossible": {}, "Monsters, Inc.": {}, "Monsters, Inc": {}}}
+    colls = {"Movies": {"Mission Impossible": "Mission: Impossible", "Monsters, Inc": "Monsters, Inc."}}
+    cands = cleanup.find_candidates(str(assets), index, used={"Movies": {"Monsters, Inc"}},
+                                    plex_names={}, collection_folders=colls)
+    got = {(c["folder"], c["reason"], c.get("merge_from")) for c in cands}
+    assert got == {("Mission Impossible", "misplaced", "Mission: Impossible"),
+                   ("Monsters, Inc", "misplaced", "Monsters, Inc.")}
+    merged, failed = cleanup.merge(str(assets), [{"lib": "Movies", "folder": "Mission Impossible"},
+                                                 {"lib": "Movies", "folder": "Monsters, Inc"}], cands)
+    assert not failed
+    assert (assets / "Movies/Mission Impossible/poster.png").exists()      # created by renaming
+    assert (assets / "Movies/Monsters, Inc/poster.png").exists()           # moved into the empty one
+    assert not (assets / "Movies/Mission: Impossible").exists()
+    assert not (assets / "Movies/Monsters, Inc.").exists()

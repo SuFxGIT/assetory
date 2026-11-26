@@ -15,11 +15,15 @@ Candidates (recomputed on every request, never trusted from the client):
              matches, and whose name carries a year
 - unmatched  the same without a year: often Kometa collection art for a
              collection Plex does not have yet, so it is never preselected
-- misplaced  an EMPTY folder named after Plex's media folder (the one Kometa
-             reads) while a sibling with the same title holds the posters,
-             e.g. "A Little Princess Sara (1985)" empty next to "A Little
-             Princess Sara". Merging moves the posters into the Plex folder
-             and removes the emptied sibling.
+- misplaced  posters in a folder Kometa does not read, while the folder it
+             does read is empty or missing. Titles: an empty folder named after
+             Plex's media folder next to a same-title sibling holding the
+             posters ("A Little Princess Sara (1985)" vs "A Little Princess
+             Sara"). Collections: the poster sits under the collection's raw
+             name ("Mission: Impossible") but Kometa reads the folder-safe
+             name ("Mission Impossible"). Merging moves the posters into the
+             folder Kometa reads (creating it if needed) and removes the
+             emptied one.
 
 Nothing is deleted outright. A folder moves to
 ``<trash>/<YYYY-MM-DD_HHMMSS>/<library>/<folder>`` — the same layout the
@@ -118,7 +122,7 @@ def find_candidates(assets_dir, asset_index, used, plex_names=None, collection_f
         # A collection's folder shares its name with the films in it ("Batman"
         # and "Batman (1989)"): it holds collection art, never a title's
         # misplaced posters.
-        lib_colls = collection_folders.get(lib_name, set())
+        lib_colls = collection_folders.get(lib_name, {})   # {Kometa folder: title}
         # Empty Plex-named folders whose posters sit in a sibling: merge.
         merges = {}
         for f in folders:
@@ -132,7 +136,32 @@ def find_candidates(assets_dir, asset_index, used, plex_names=None, collection_f
                         merges[name] = assets_mod.nfc(twin)
                 except OSError:
                     pass
-        merged_from = set(merges.values())
+        # Collections: posters under a look-alike name of the folder Kometa reads.
+        coll_merges = []
+        names_here = {assets_mod.nfc(f.name): f for f in folders}
+        for kfolder, title in sorted(lib_colls.items()):
+            kpath = names_here.get(kfolder)
+            try:
+                if kpath is not None and any(True for _ in os.scandir(kpath.path)):
+                    continue  # Kometa's folder already has the art
+            except OSError:
+                continue
+            for name, f in names_here.items():
+                if (name != kfolder and assets_mod.loose_name(name) == assets_mod.loose_name(kfolder)
+                        and name not in lib_plex and name not in lib_colls):
+                    files, size, images = _folder_stats(f.path)
+                    if not images:
+                        continue
+                    poster = next((i for i in images if i.lower().startswith("poster.")), images[0])
+                    coll_merges.append({
+                        "lib": lib_name, "folder": kfolder, "reason": "misplaced", "merge_from": name,
+                        "files": files, "bytes": size, "poster": f"{lib.name}/{f.name}/{poster}",
+                        "detail": f"Kometa reads “{kfolder}” for the collection “{title}”; "
+                                  f"its poster is in “{name}”"})
+                    break
+        out.extend(coll_merges)
+        merged_from = set(merges.values()) | {m["merge_from"] for m in coll_merges}
+        handled = {m["folder"] for m in coll_merges}
         for f in folders:
             name = assets_mod.nfc(f.name)
             try:
@@ -151,8 +180,8 @@ def find_candidates(assets_dir, asset_index, used, plex_names=None, collection_f
                             detail=f"Plex uses this folder; its posters are in “{src}”")
                 out.append(item)
                 continue
-            if name in merged_from:
-                continue  # offered as the source of a merge above
+            if name in merged_from or name in handled:
+                continue  # part of a merge offered above
             if empty and scanned and (name in lib_plex or name in lib_used):
                 continue  # a placeholder for a Plex title, as Kometa makes them
             if empty:
@@ -242,8 +271,12 @@ def merge(assets_dir, items, allowed):
         dst = os.path.join(assets_dir, lib, folder)
         src = os.path.join(assets_dir, lib, src_name)
         try:
+            if not os.path.exists(dst):
+                os.rename(src, dst)  # the folder Kometa reads does not exist yet
+                merged.append({"lib": lib, "folder": folder, "from": src_name})
+                continue
             if any(True for _ in os.scandir(dst)):
-                failed.append({"item": it, "error": "the Plex folder is no longer empty"})
+                failed.append({"item": it, "error": "the target folder is no longer empty"})
                 continue
             for entry in list(os.scandir(src)):
                 shutil.move(entry.path, os.path.join(dst, entry.name))
