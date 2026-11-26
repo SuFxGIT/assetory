@@ -111,3 +111,18 @@ def test_placeholder_folders_are_kept(tmp_path, monkeypatch):
     cands = cleanup.find_candidates(str(assets), index, {"Movies": {"Heat (1995)"}},
                                     {"Movies": {"Heat (1995)"}})
     assert [c["folder"] for c in cands] == ["Old Leftover (2001)"]
+
+
+def test_collection_art_is_never_merged_into_a_film(tmp_path, monkeypatch):
+    assets = tmp_path / "assets"
+    monkeypatch.setattr(cleanup, "TRASH_DIR", str(tmp_path / "trash"))
+    (assets / "Movies/Batman (1989)").mkdir(parents=True)       # the film's Plex folder, empty
+    (assets / "Movies/Batman").mkdir()                          # the collection's art
+    (assets / "Movies/Batman/poster.jpg").write_bytes(b"x")
+    index = {"Movies": {"Batman (1989)": {}, "Batman": {}}}
+    cands = cleanup.find_candidates(
+        str(assets), index,
+        used={"Movies": {"Batman (1989)", "Batman"}},
+        plex_names={"Movies": {"Batman (1989)"}},
+        collection_folders={"Movies": {"Batman"}})
+    assert not [c for c in cands if c["reason"] == "misplaced"]

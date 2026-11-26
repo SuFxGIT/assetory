@@ -75,7 +75,7 @@ def _folder_stats(path):
     return files, size, sorted(images)
 
 
-def find_candidates(assets_dir, asset_index, used, plex_names=None):
+def find_candidates(assets_dir, asset_index, used, plex_names=None, collection_folders=None):
     """Folders nothing uses.
 
     ``asset_index``: the Libraries scan ({lib: {folder: entry}}), only for
@@ -85,6 +85,7 @@ def find_candidates(assets_dir, asset_index, used, plex_names=None):
     scanned are still checked for empty title folders.
     """
     plex_names = plex_names or {}
+    collection_folders = collection_folders or {}
     out = []
     if not assets_dir or not os.path.isdir(assets_dir):
         return out
@@ -112,13 +113,18 @@ def find_candidates(assets_dir, asset_index, used, plex_names=None):
                 pass
         lib_used = used.get(lib_name, set())
         lib_plex = plex_names.get(lib_name, set())
+        # A collection's folder shares its name with the films in it ("Batman"
+        # and "Batman (1989)"): it holds collection art, never a title's
+        # misplaced posters.
+        lib_colls = collection_folders.get(lib_name, set())
         # Empty Plex-named folders whose posters sit in a sibling: merge.
         merges = {}
         for f in folders:
             name = assets_mod.nfc(f.name)
             twin = populated.get(_base_title(f.name))
             if (scanned and name in lib_plex and twin and twin != f.name
-                    and assets_mod.nfc(twin) not in lib_plex):
+                    and assets_mod.nfc(twin) not in lib_plex
+                    and assets_mod.nfc(twin) not in lib_colls):
                 try:
                     if not any(True for _ in os.scandir(f.path)):
                         merges[name] = assets_mod.nfc(twin)

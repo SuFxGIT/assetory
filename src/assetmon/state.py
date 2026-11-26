@@ -241,6 +241,26 @@ class AppState:
                         assets_mod.nfc(f) for f in item.get("folders", []))
         return names
 
+    def collection_folders(self):
+        """{asset library dir: set(folder)} that a Plex collection matches.
+        These hold collection art and must never be merged into a title."""
+        out = {}
+        with self._lock:
+            if not self.snapshot:
+                return out
+            libs = {l["id"]: l for l in self.snapshot["libraries"]}
+            for coll in self.snapshot["collections"].values():
+                lib = libs.get(coll["library_id"])
+                if not lib:
+                    continue
+                idx, sanitized, found = self._lib_assets(lib)
+                if not found:
+                    continue
+                entry = assets_mod.find_entry(idx, sanitized, [coll["title"]])
+                if entry:
+                    out.setdefault(self._lib_key(lib), set()).add(entry["folder"])
+        return out
+
     def asset_index_snapshot(self):
         with self._lock:
             return dict(self.asset_index)

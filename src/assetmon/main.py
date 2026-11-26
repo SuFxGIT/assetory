@@ -188,7 +188,8 @@ def _candidates(fresh=False):
         STATE.rescan_assets()
     settings, _ = config.get_settings()
     return cleanup_mod.find_candidates(settings["assets_dir"], STATE.asset_index_snapshot(),
-                                       STATE.used_folders(), STATE.plex_folder_names())
+                                       STATE.used_folders(), STATE.plex_folder_names(),
+                                       STATE.collection_folders())
 
 
 @app.get("/api/cleanup")
