@@ -9,6 +9,7 @@ const state = {
   search: "",
   sort: localStorage.getItem("am-sort") || "title-asc",
   viewMode: localStorage.getItem("am-view") || "grid",
+  show: localStorage.getItem("am-show") === "collections" ? "collections" : "titles",
   collFilter: {},      // {library_id: filter text}
   expanded: {},        // {library_id: bool} — collection list expand state
   cleanup: null,       // last /api/cleanup payload
@@ -252,9 +253,38 @@ const SORTS = {
   "completion-desc": (a, b) => completion(b) - completion(a) || SORTS["title-asc"](a, b),
 };
 
+/* In a library, "Collections" shows the library's collections as posters
+   instead of its titles. They come with the sidebar data. */
+function currentLibrary() {
+  return state.view?.kind === "library"
+    ? state.libraries.find((l) => l.id === state.view.id) : null;
+}
+
+function showingCollections() {
+  return state.show === "collections" && Boolean(currentLibrary());
+}
+
+function collectionItems() {
+  const lib = currentLibrary();
+  return (lib?.collections || []).map((c) => ({
+    ratingKey: `coll-${c.id}`,
+    title: c.title,
+    year: null,
+    poster: c.poster,
+    thumb: c.thumb,
+    search: c.search,
+    seasons: null,
+    collection: { id: c.id, count: c.child_count },
+  }));
+}
+
+function sourceItems() {
+  return showingCollections() ? collectionItems() : state.items;
+}
+
 function visibleItems() {
   const q = state.search.trim().toLowerCase();
-  let items = state.items;
+  let items = sourceItems();
   if (q) items = items.filter((it) => it.title.toLowerCase().includes(q));
   return [...items].sort(SORTS[state.sort] || SORTS["title-asc"]);
 }
@@ -280,8 +310,15 @@ function renderItems() {
     return;
   }
   const items = visibleItems();
+  const all = sourceItems();
+  const lib = currentLibrary();
+  const toggle = $("#show-toggle");
+  toggle.hidden = !lib || !lib.collections.length;
+  $("#show-titles-btn").setAttribute("aria-pressed", String(!showingCollections()));
+  $("#show-colls-btn").setAttribute("aria-pressed", String(showingCollections()));
+  const noun = showingCollections() ? " collections" : "";
   $("#view-count").textContent = state.view
-    ? `${state.view.title} · ${items.length}${state.search ? ` / ${state.items.length}` : ""}`
+    ? `${state.view.title} · ${items.length}${state.search ? ` / ${all.length}` : ""}${noun}`
     : "";
   $("#view-grid-btn").classList.toggle("active", state.viewMode === "grid");
   $("#view-table-btn").classList.toggle("active", state.viewMode === "table");
@@ -293,7 +330,8 @@ function renderItems() {
   else renderGrid(items);
 
   if (!items.length) {
-    showNotice(state.items.length ? "No matches." : "Nothing here yet.");
+    showNotice(all.length ? "No matches." : showingCollections()
+      ? "This library has no collections." : "Nothing here yet.");
   } else {
     emptyEl.hidden = true;
   }
@@ -314,29 +352,35 @@ function renderCollHeader() {
     return;
   }
   header.textContent = "";
-  const thumb = document.createElement("div");
-  thumb.className = "coll-thumb";
+  header.classList.toggle("is-missing", !coll.poster);
+  const thumb = el("div", "coll-thumb thumb");
   if (coll.thumb) {
-    const img = document.createElement("img");
+    const img = el("img");
     img.src = coll.thumb;
     img.alt = "";
     thumb.append(img);
   } else {
-    thumb.textContent = "▨";
+    thumb.append(el("span", "ph", "▨"));
   }
+  const pdot = el("span", "pdot" + (coll.poster ? " ok" : ""));
+  thumb.append(pdot);
   makeSearchable(thumb, thumb, coll.search, coll.poster);
-  const info = document.createElement("div");
-  info.className = "coll-info";
-  const title = document.createElement("div");
-  title.className = "coll-title";
-  const dot = document.createElement("span");
-  dot.className = "dot" + (coll.poster ? " ok" : "");
-  dot.title = coll.poster ? "Collection poster present" : "Collection poster missing";
-  title.append(document.createTextNode(coll.title), dot);
-  const sub = document.createElement("div");
-  sub.className = "coll-sub";
-  sub.textContent = `Collection · ${coll.child_count} items`;
-  info.append(title, sub);
+
+  const info = el("div", "coll-info");
+  info.append(el("div", "coll-kicker", "Collection"), el("h2", "coll-title", coll.title));
+  const sub = el("div", "coll-sub");
+  sub.append(el("span", "", `${coll.child_count} title${coll.child_count === 1 ? "" : "s"}`),
+    el("span", "coll-state" + (coll.poster ? " ok" : ""),
+      coll.poster ? "Collection poster present" : "Collection poster missing"));
+  const actions = el("div", "coll-actions");
+  for (const p of PROVIDERS) {
+    const btn = el("button", "coll-action" + (coll.poster ? "" : " primary"),
+      `${coll.poster ? "Replace" : "Find"} on ${p.name}`);
+    btn.type = "button";
+    btn.addEventListener("click", () => goSearch(coll.search, p));
+    actions.append(btn);
+  }
+  info.append(sub, actions);
   header.append(thumb, info);
   header.hidden = false;
 }
@@ -395,6 +439,17 @@ function renderGrid(items) {
       body.append(line);
     }
 
+    if (it.collection) {
+      // The meta line opens the collection; the card itself searches.
+      meta.textContent = `${it.collection.count} title${it.collection.count === 1 ? "" : "s"} ›`;
+      meta.classList.add("coll-link");
+      meta.title = "Show the titles in this collection";
+      meta.addEventListener("click", (e) => {
+        e.stopPropagation();
+        selectView({ kind: "collection", id: it.collection.id, title: it.title });
+      });
+      card.classList.add("is-collection");
+    }
     card.append(thumb, body);
     if (!it.poster) card.classList.add("is-missing");
     makeSearchable(card, thumb, it.search, it.poster);
@@ -445,7 +500,7 @@ function renderTable(items) {
 
     const tdYear = document.createElement("td");
     tdYear.className = "t-year";
-    tdYear.textContent = it.year || "";
+    tdYear.textContent = it.collection ? `${it.collection.count} titles` : (it.year || "");
 
     const tdPoster = document.createElement("td");
     const dot = document.createElement("span");
@@ -1329,6 +1384,13 @@ function setViewMode(mode) {
   localStorage.setItem("am-view", mode);
   renderItems();
 }
+function setShow(mode) {
+  state.show = mode;
+  localStorage.setItem("am-show", mode);
+  renderItems();
+}
+$("#show-titles-btn").addEventListener("click", () => setShow("titles"));
+$("#show-colls-btn").addEventListener("click", () => setShow("collections"));
 $("#view-grid-btn").addEventListener("click", () => setViewMode("grid"));
 $("#view-table-btn").addEventListener("click", () => setViewMode("table"));
 $("#season-close").addEventListener("click", closeSeasons);

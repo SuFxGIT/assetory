@@ -593,6 +593,52 @@ body.is-home > main.sheet { flex: 1 1 auto; min-height: 0; max-width: none; padd
 .am tr.is-missing td.t-search .src-btn { color: var(--signal); border-color: rgb(233 180 76 / 0.45); }
 .am #items-table tr.searchable:hover td { background: var(--bg-hover); }
 
+/* ── Titles / Collections switch ──────────────────────────────────────── */
+.am .seg {
+  display: inline-flex; flex: none;
+  border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden;
+}
+.am .seg[hidden] { display: none; }
+.am .seg button {
+  height: calc(2rem - 2px); border: 0; border-radius: 0;
+  padding: 0 12px; background: var(--archive-table); color: var(--text-dim);
+}
+.am .seg button + button { border-left: 1px solid var(--border); }
+.am .seg button[aria-pressed="true"] { background: var(--archive-rule); color: var(--archive-paper); }
+
+/* Collection cards: the meta line opens the collection. */
+.am .card-meta.coll-link { color: var(--text-dim); cursor: pointer; }
+.am .card-meta.coll-link:hover { color: var(--signal); text-decoration: underline; }
+
+/* ── Collection header ───────────────────────────────────────────────── */
+.am #coll-header {
+  align-items: stretch; gap: 18px;
+  padding: 14px; margin-bottom: 16px;
+}
+.am #coll-header .coll-thumb {
+  width: 120px; height: 180px; flex: none;
+  border: 1px solid var(--border); font-size: 22px;
+}
+.am #coll-header .coll-thumb .pdot { width: 9px; height: 9px; top: 6px; right: 6px; }
+.am #coll-header .coll-thumb .src-btn { font-size: 11px; padding: 6px 4px; }
+.am #coll-header .coll-info { display: flex; flex-direction: column; justify-content: center; gap: 6px; }
+.am #coll-header .coll-kicker {
+  font-family: var(--font-mono); font-size: 0.625rem; letter-spacing: 0.12em;
+  text-transform: uppercase; color: var(--text-dim);
+}
+.am #coll-header .coll-title {
+  margin: 0; font-family: "Plex Cond", var(--font-sans); font-size: 1.5rem; font-weight: 700;
+  line-height: 1.15;
+}
+.am #coll-header .coll-sub { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12.5px; color: var(--text-dim); margin: 0; }
+.am .coll-state { display: inline-flex; align-items: center; gap: 6px; color: var(--red); }
+.am .coll-state::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.am .coll-state.ok { color: var(--green); }
+.am .coll-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.am .coll-action.primary { background: var(--signal); border-color: var(--signal); color: var(--signal-ink); font-weight: 600; }
+.am .coll-action.primary:hover { background: #f0c46a; }
+.am #coll-header.is-missing .coll-thumb { border-color: rgb(233 180 76 / 0.5); }
+
 /* ── Cleanup ─────────────────────────────────────────────────────────── */
 .am .side-tools { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--border); }
 .am .side-label {
@@ -722,6 +768,8 @@ body.is-home > main.sheet { flex: 1 1 auto; min-height: 0; max-width: none; padd
   .am #search { flex: 1 1 100%; width: auto; }
   .am #topbar .dd { flex: 1 1 auto; min-width: 0; }
   .am #view-count { display: none; }
+  .am #coll-header .coll-thumb { width: 84px; height: 126px; }
+  .am #coll-header .coll-title { font-size: 1.125rem; }
   .am .spacer { display: none; }
   .am #content { padding: 10px; }
   .am #grid { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }

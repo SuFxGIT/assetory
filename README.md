@@ -44,6 +44,11 @@ updates on its own a moment later.
   old file goes, whatever its extension or capitalisation).
 - **Shows carry a season bar** (`2 / 3`). Click it to see the show's poster
   and every season poster, Specials included.
+- **Titles / Collections:** switch a library between its titles and its
+  collections. Collections shows every collection poster as a grid. Click a
+  poster to search for it, or its "4 titles ›" line to open the collection.
+  An open collection shows its poster large, with **Find/Replace on
+  ThePosterDB**.
 - **Filtering and sorting:** filter by title, and sort by title, year or
   completeness. **Least complete** puts everything that needs work first.
   There is a grid view and a compact table view.
