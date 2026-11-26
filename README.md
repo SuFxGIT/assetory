@@ -1,60 +1,120 @@
 <p align="center">
-  <img src="static/logo.svg" width="96" alt="assetory logo">
+  <img src="static/logo.svg" width="96" alt="Assetory logo">
 </p>
 
-# Assetory
+<h1 align="center">Assetory</h1>
 
-A self-hosted web app for keeping a Kometa/Plex asset folder complete.
+<p align="center">
+  See which posters your Plex libraries are missing, and fill them from ThePosterDB in two clicks.
+</p>
 
-The home page shows every Plex library and collection with its posters and
-season posters, straight from the asset folder, and marks what is missing.
-Click a missing poster and Assetory searches [ThePosterDB](https://theposterdb.com)
-for that title; save the one you want and it lands in the right folder, in the
-layout Plex, Jellyfin and Kometa expect. The library view updates by itself.
+<p align="center">
+  <img src="docs/screenshots/missing.jpg" alt="TV Shows sorted least complete first: missing posters in red, hovering one offers a search" width="900">
+</p>
 
-## Libraries (home page)
+Assetory keeps a [Kometa](https://kometa.wiki) asset folder complete. The home
+page lists every Plex library and collection next to the posters and season
+posters that are actually on disk, and marks what is missing. Click a missing
+poster and Assetory searches [ThePosterDB](https://theposterdb.com) for that
+title. The category, year and destination folder are already filled in. Save
+the poster you like and it lands in the folder Kometa reads. The library view
+updates on its own a moment later.
 
-- Every Plex movie and show library, its collections, and each title's poster
-  and season posters as read from the asset folder: grid or table, filter and
-  sort (least complete first is the useful one)
-- A red dot is a missing poster. Clicking it opens the search for that title in
-  the right category and year, with the destination set to the title's asset
-  folder (created if it does not exist yet); an amber banner shows where saves
-  will go. A show's season bar opens its season posters, and a missing season
-  there searches too
-- **Sync** pulls libraries and collections from Plex (also on a timer); the
-  asset folder is watched, so a saved poster shows up within seconds
-- Settings (gear icon): Plex URL and token, optional TMDb key for authoritative
-  season counts, which asset folders to scan, and the sync interval. They are
-  stored in `/config/asset-monitor/settings.json`, or can come from the
-  `PLEX_URL`, `PLEX_TOKEN`, `TMDB_API_KEY` and `SYNC_INTERVAL_MINUTES`
-  environment variables
+## Contents
 
-The library view started life as Asset Monitor and is built in whole under
-`src/assetmon/`.
+- [Libraries](#libraries)
+- [Filling a missing poster](#filling-a-missing-poster)
+- [Poster search](#poster-search)
+- [Output layout](#output-layout)
+- [Running it](#running-it)
+- [Configuration](#configuration)
+- [How it talks to ThePosterDB](#how-it-talks-to-theposterdb)
+- [Development](#development)
+
+## Libraries
+
+<img src="docs/screenshots/libraries.jpg" alt="Libraries view: sidebar of Plex libraries, poster grid with a status dot on each poster" width="900">
+
+- **Every Plex movie and show library, with its collections.** Each title shows
+  the poster from your asset folder, with a green dot when it is present and a
+  red dot when it is missing.
+- **Shows carry a season bar** (`2 / 3`). Click a show to see its poster and
+  every season poster, Specials included.
+- **Filtering and sorting:** filter by title, and sort by title, year or
+  completeness. **Least complete** puts everything that needs work first.
+  There is a grid view and a compact table view.
+- **Sync** pulls libraries, collections and seasons from Plex, and also runs
+  on a timer (every 6 hours by default). The asset folder is watched with
+  inotify, so a new poster shows up within seconds without a sync.
+- **Settings** (gear icon): set the Plex URL and token, an optional TMDb key
+  (for authoritative season lists instead of only the seasons Plex has), and
+  which top-level asset folders to scan.
+
+<p>
+  <img src="docs/screenshots/seasons.jpg" alt="Season posters of a show, one missing" width="445">
+  <img src="docs/screenshots/table.jpg" alt="Table view" width="445">
+</p>
+
+## Filling a missing poster
+
+1. Click a red-dot poster, or a missing season in a show's season view.
+2. Assetory opens a ThePosterDB search for that title, in the right category
+   (movies, shows or collections). Results from the matching year are marked
+   in amber.
+3. An amber **Saving into** banner shows the exact folder the poster will go
+   into, for example `TV Shows/Crystal Lake (2026)`. That is the title's
+   existing asset folder or, if there isn't one yet, the folder name Kometa
+   will look for (Plex's media folder name). The name is used **exactly as it
+   is**: `What If... (2021)` or `Mission: Impossible` are never "cleaned" into
+   a different folder.
+4. Open a title and save a poster, or open a set and save the whole thing.
+   - In a show's set, the cover and every season poster go into the show's folder.
+   - In a collection set opened for a missing *film*, only that film's
+     poster goes into its folder.
+   - When you are filling a *collection*, only the collection artwork does.
+   - Everything else in the set is named from ThePosterDB as usual.
+
+If ThePosterDB spells the title differently, edit the search box. The target
+folder is kept. **Use poster title** drops the target and names folders from
+ThePosterDB instead.
+
+<img src="docs/screenshots/search.jpg" alt="Search results for a missing show, with the Saving into banner" width="900">
 
 ## Poster search
 
-- Search **movies**, **shows** or **collections**
-- Browse a title's posters as a grid, filtered by textless, language, season,
-  sort and variation — the filter options are read off the page itself, so a
-  title only offers the seasons, languages and variations it actually has
-- Every poster carries two buttons: save this one, or open the set it belongs
-  to. The set button shows how many posters the set holds
-- A set can be saved whole, or **without its cover** — for a library that
-  already has the collection artwork or show cover and only wants the
-  individual films or season posters
-- Linked sets are listed below the one you opened, each saveable separately
-- Create new destination folders from the UI
+Use the search box at the top to look up any title, not only missing ones.
 
-The address bar carries the whole state — search term, category, title, set,
-every filter and the page number — so a refresh or a bookmarked link restores
-exactly what was on screen.
+- Search **movies**, **shows** or **collections**.
+- Browse a title's posters as a grid, filtered by textless, language, season,
+  sort and variation. The filter options are read off the page itself, so a
+  title only offers the seasons, languages and variations it actually has.
+- Every poster has two buttons: save this one, or open the set it belongs to.
+  The set button shows how many posters the set holds.
+- A set can be saved whole, or **without its cover**. That is for a library
+  that already has the collection artwork or show cover and only wants the
+  individual films or season posters.
+- Linked sets are listed below the one you opened, and each can be saved
+  separately.
+- Pick the destination folder in the top bar, or create a new one there.
+
+The address bar carries the whole state, so a refresh or a bookmark restores
+exactly what was on screen. That covers the search term, category, title, set,
+every filter, the page number and the target folder.
+
+<img src="docs/screenshots/posters.jpg" alt="A title's posters with filters" width="900">
+<img src="docs/screenshots/set.jpg" alt="A collection set, saveable whole or without its cover" width="900">
+
+<img src="docs/screenshots/mobile.jpg" alt="Phone layout" width="260" align="right">
+
+On a phone, the libraries become a row of tabs, the toolbar wraps and posters
+go three to a row. Collections are only in the wider layout.
+
+<br clear="right">
 
 ## Output layout
 
-Matches the `poster-downloader` project, so both tools can share one asset
-folder. A show's posters land together:
+Posters are written the way Kometa's `asset_folders` reads them. A show's
+posters land together:
 
 ```
 <asset_folder>/<subfolder>/
@@ -97,52 +157,62 @@ docker compose up -d --build
 
 Then open `http://<host>:8688`.
 
-Two mounts matter:
-
 | Mount | Purpose |
 |---|---|
-| `/asset_folder` | Where posters are written. Its top-level directories become the destination options in the UI. |
-| `/config` | Optional `config.yml`. |
+| `/asset_folder` | The Kometa asset folder. Its top-level folders (`Movies`, `TV Shows`, …) are the libraries and the save destinations. Must be writable. |
+| `/config` | `config.yml` (optional), plus `asset-monitor/`, which holds the Libraries settings (including the Plex token), the last Plex snapshot and a thumbnail cache. |
 
-Set the host asset path in `docker-compose.yml`.
+Run it as `99:100` (`nobody:users`) on Unraid, so saved posters aren't owned by root.
 
 ### Unraid
 
-`unraid/assetory.xml` is a Docker template. Copy it into place and it
-appears under **Docker → Add Container → Template**:
+`unraid/assetory.xml` is a Docker template:
 
 ```bash
-cp unraid/assetory.xml /boot/config/plugins/dockerMan/templates-user/my-assetory.xml
+cp unraid/assetory.xml /boot/config/plugins/dockerMan/templates-user/my-Assetory.xml
 ```
 
-It maps port 8688, mounts `/mnt/user/assets/` as the asset folder and
-`/mnt/user/appdata/assetory` as config, and runs as `99:100`
-(`nobody:users`) so it can write to the share rather than leaving root-owned
-files behind.
-
-The GHCR package is private, so make it public or add registry credentials
-before Unraid can pull the image.
+It then appears under **Docker → Add Container → Template**. The image is
+private on GHCR, so run `docker login ghcr.io` once with a token that has
+`read:packages` before Unraid can pull it.
 
 ### Without Docker
 
 ```bash
 python -m venv .venv && ./.venv/bin/pip install -r requirements.txt
-ASSET_FOLDER=/path/to/assets ./.venv/bin/python main.py
+ASSET_FOLDER=/path/to/assets CONFIG_PATH=./config/config.yml ./.venv/bin/python main.py
 ```
 
 ## Configuration
 
-Everything has a working default, so `config.yml` is optional — the app runs
-without one. Copy `config/config.example.yml` to `config/config.yml` to set the
-starting category, default destination and default filters.
+Everything has a working default. Plex can be set up entirely from the gear
+icon. Environment variables are an alternative, but a value saved in the app
+takes priority over them.
 
 | Environment variable | Default | |
 |---|---|---|
-| `ASSET_FOLDER` | `/asset_folder` | Where posters are written |
-| `CONFIG_PATH` | `/config/config.yml` | Optional settings file |
-| `HOST` | `0.0.0.0` | Bind address |
+| `ASSET_FOLDER` | `/asset_folder` | Asset folder. Posters are written here and the Libraries scan it |
+| `CONFIG_PATH` | `/config/config.yml` | Optional search settings. `asset-monitor/` is kept next to it |
+| `PLEX_URL` | | e.g. `http://192.168.1.10:32400` |
+| `PLEX_TOKEN` | | X-Plex-Token |
+| `TMDB_API_KEY` | | Optional. Lets you switch the source of truth to TMDb for season lists |
+| `SOURCE_OF_TRUTH` | `plex` | `plex` or `tmdb` |
+| `SYNC_INTERVAL_MINUTES` | `360` | Plex sync interval. A failed sync is retried after 15 minutes |
+| `ASSET_FOLDERS` | | Comma-separated top-level folders to scan. If unset, it scans all of them and the app asks you to choose |
 | `PORT` | `8080` | Container-side port |
 | `LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING` or `ERROR` |
+
+`config/config.example.yml` documents `config.yml`. It sets the starting
+search category, default destination, folder naming formats and default
+poster filters.
+
+### Security
+
+There is no login. Keep Assetory on your LAN or behind an authenticating proxy.
+Requests that write (saving, creating folders, Sync, Settings) are refused when
+a browser marks them as coming from another site, so a random web page can't
+make your browser save into your library. That does not stop someone who can
+reach the port directly.
 
 ## How it talks to ThePosterDB
 
@@ -175,24 +245,9 @@ are cached in memory for five minutes, so flipping a filter back and forth does
 not re-hit the site. `robots.txt` permits this; its `Content-Signal` reserves
 AI-training rights, which is not what this does.
 
-## Publishing the image
-
-Built and pushed by hand — there is no CI.
-
-```bash
-SHA=$(git rev-parse --short HEAD)
-IMG=ghcr.io/sufxgit/assetory
-
-docker build -t "$IMG:latest" -t "$IMG:$SHA" .
-gh auth token | docker login ghcr.io -u SuFxGIT --password-stdin
-docker push "$IMG:latest" && docker push "$IMG:$SHA"
-```
-
-The GHCR login needs a token carrying `write:packages`; add it with
-`gh auth refresh -s write:packages` if the push is refused. Pull
-`python:3.12-slim` first if a build ever hangs before its first step —
-BuildKit's registry resolver stalls on hosts whose DNS answers with IPv6 it
-cannot route.
+Assetory needs no Plex write access. It only reads Plex libraries, collections
+and seasons. It never changes anything in Plex, and it writes only into the
+asset folder.
 
 ## Development
 
@@ -201,9 +256,31 @@ cannot route.
 ./.venv/bin/python -m pytest
 ```
 
-95 tests. The parser tests run against real pages captured in
-`tests/fixtures/` and are the ones that matter: when ThePosterDB changes its
-markup the scraper fails quietly, and only a fixture-backed test notices.
+The parser tests matter most. They run against real ThePosterDB pages
+captured in `tests/fixtures/`, because when the site changes its markup the
+scraper fails quietly and only a fixture-backed test notices.
+`tests/test_target.py` pins the rules for which posters fill a target folder.
+
+Layout:
+
+| Path | |
+|---|---|
+| `src/app.py` | Routes: home, search, title, set, saving, thumbnail proxy |
+| `src/scraper.py`, `src/downloader.py`, `src/naming.py` | ThePosterDB parsing, downloads, Radarr-style folder names |
+| `src/target.py` | The missing-poster target folder rules |
+| `src/assetmon/` | Libraries: Plex sync, asset scan and watcher, its API (mounted at `/assets/api`) and script |
+| `templates/home.html`, `static/css/assets.css` | The Libraries page and its styles |
+
+### Publishing the image
+
+There is no CI. Build and push by hand:
+
+```bash
+SHA=$(git rev-parse --short HEAD)
+IMG=ghcr.io/sufxgit/assetory
+docker build -t "$IMG:latest" -t "$IMG:$SHA" .
+docker push "$IMG:latest" && docker push "$IMG:$SHA"
+```
 
 ## Stack
 
@@ -218,4 +295,4 @@ a stale stylesheet renders new markup unstyled.
 ## Licence and use
 
 Personal project, for personal use. Posters belong to their uploaders and
-ThePosterDB; be considerate with request volume.
+ThePosterDB, so be considerate with request volume.
