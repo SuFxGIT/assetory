@@ -17,7 +17,11 @@ def make_state():
             "d": {"ratingKey": "d", "library_id": "9", "type": "movie", "title": "Party",
                   "year": 2019, "folders": ["Party (2019)"]},                    # library unmapped
         },
-        "collections": {},
+        "collections": {
+            "c1": {"id": "c1", "library_id": "1", "title": "Dune Collection", "children": ["a"]},   # missing
+            "c2": {"id": "c2", "library_id": "1", "title": "Dune (2021)", "children": []},          # has one
+            "c3": {"id": "c3", "library_id": "1", "title": "AC/DC Films", "children": []},          # unusable name
+        },
     }
     st.asset_index = {"Movies": {"Dune (2021)": {"folder": "Dune (2021)", "poster": None,
                                                  "seasons": {}, "poster_mtime": 0}}}
@@ -26,5 +30,8 @@ def make_state():
     return st
 
 
-def test_missing_folders_use_the_media_folder_name():
-    assert make_state().missing_folders() == [("Movies", "Heat (1995) {imdb-tt0113277}")]
+def test_missing_folders_titles_then_collections():
+    assert make_state().missing_folders() == [
+        ("Movies", "Heat (1995) {imdb-tt0113277}", "title"),
+        ("Movies", "Dune Collection", "collection"),
+    ]

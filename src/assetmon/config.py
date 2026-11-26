@@ -26,8 +26,9 @@ DEFAULTS = {
     "sync_interval_minutes": 360,
     # Delete cached thumbnails whose poster was replaced or removed, once a day.
     "thumb_cleanup": True,
-    # Like Kometa's create_asset_folders: an empty folder, named after the
-    # Plex media folder, for every title that has none. Runs after each sync.
+    # Like Kometa's create_asset_folders: an empty folder for every Plex title
+    # (named after its media folder) and collection (named after it) that has
+    # none. Runs after each sync.
     "create_asset_folders": False,
 }
 

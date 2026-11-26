@@ -1166,17 +1166,20 @@ async function refreshMissingFolders(note) {
   try {
     const m = await api("api/folders/missing");
     if (m.count) {
+      const parts = [];
+      if (m.by_kind?.title) parts.push(`${m.by_kind.title} title${m.by_kind.title === 1 ? "" : "s"}`);
+      if (m.by_kind?.collection) parts.push(`${m.by_kind.collection} collection${m.by_kind.collection === 1 ? "" : "s"}`);
       setStatus("#folders-missing-summary",
-        `${m.count.toLocaleString()} title${m.count === 1 ? "" : "s"} without a folder`,
+        `${parts.join(" and ") || m.count} without a folder`,
         note || `e.g. ${m.sample[0]}`);
       btn.disabled = false;
       btn.title = "Create an empty folder for each of them now";
     } else {
       // Nothing to create: say so, so the greyed-out button makes sense.
-      setStatus("#folders-missing-summary", "Every title has a folder",
-        note || "Create now becomes available when a title is missing one.", true);
+      setStatus("#folders-missing-summary", "Every title and collection has a folder",
+        note || "Create now becomes available when one is missing.", true);
       btn.disabled = true;
-      btn.title = "Nothing to create: every Plex title has an asset folder";
+      btn.title = "Nothing to create: every Plex title and collection has an asset folder";
     }
   } catch {
     setStatus("#folders-missing-summary", "", "");

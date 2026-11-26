@@ -160,44 +160,53 @@ class AppState:
         return used
 
     def missing_folders(self):
-        """[(asset library dir, folder)] for Plex titles with no asset folder.
+        """[(asset library dir, folder, kind)] for Plex titles and collections
+        with no asset folder, kind being "title" or "collection".
 
-        The folder is named after the title's media folder, which is what
-        Kometa looks for, in the asset library the Libraries view maps the
-        Plex library to. Titles whose library has no asset folder, or whose
-        media folder Plex does not report, are skipped.
+        Named the way Kometa's create_asset_folders names them: a title after
+        its media folder, a collection after its name. They go in the asset
+        library the Libraries view maps the Plex library to. Skipped: libraries
+        with no asset folder, titles whose media folder Plex does not report,
+        and names that are not a single plain folder name.
         """
-        out = []
+        def usable(name):
+            return (name and name not in (".", "..") and not name.startswith(".")
+                    and not any(c in name for c in ("/", "\\", "\x00")))
+
+        out, seen = [], set()
         with self._lock:
             if not self.snapshot:
                 return out
             libs = {l["id"]: l for l in self.snapshot["libraries"]}
-            seen = set()
-            for item in self.snapshot["items"].values():
-                lib = libs.get(item["library_id"])
-                if not lib:
-                    continue
+
+            def consider(lib, candidates, folder, kind):
                 idx, sanitized, found = self._lib_assets(lib)
                 key = self._lib_key(lib)
                 if not found or not key:
-                    continue
-                if assets_mod.find_entry(idx, sanitized, self._candidates(item)):
-                    continue
-                folder = assets_mod.nfc((item.get("folders") or [""])[0]).strip()
-                if (not folder or folder in (".", "..") or folder.startswith(".")
-                        or "/" in folder or "\\" in folder or "\x00" in folder):
-                    continue
-                if (key, folder) not in seen:
+                    return
+                if assets_mod.find_entry(idx, sanitized, candidates):
+                    return
+                folder = assets_mod.nfc(folder or "").strip()
+                if usable(folder) and (key, folder) not in seen:
                     seen.add((key, folder))
-                    out.append((key, folder))
-        return sorted(out, key=lambda kf: (kf[0].lower(), kf[1].lower()))
+                    out.append((key, folder, kind))
+
+            for item in self.snapshot["items"].values():
+                lib = libs.get(item["library_id"])
+                if lib:
+                    consider(lib, self._candidates(item), (item.get("folders") or [""])[0], "title")
+            for coll in self.snapshot["collections"].values():
+                lib = libs.get(coll["library_id"])
+                if lib:
+                    consider(lib, [coll["title"]], coll["title"], "collection")
+        return sorted(out, key=lambda x: (x[0].lower(), x[2] != "title", x[1].lower()))
 
     def create_missing_folders(self):
         """Create the folders missing_folders() lists. Returns how many."""
         settings, _ = get_settings()
         base = settings["assets_dir"]
         created = 0
-        for lib, folder in self.missing_folders():
+        for lib, folder, _kind in self.missing_folders():
             path = os.path.join(base, lib, folder)
             if not os.path.isdir(os.path.join(base, lib)):
                 continue
@@ -209,7 +218,7 @@ class AppState:
             except OSError as e:
                 log.warning("Could not create asset folder %s: %s", path, e)
         if created:
-            log.info("Created %d empty asset folders for titles without one", created)
+            log.info("Created %d empty asset folders for titles and collections without one", created)
             self.rescan_assets()
         return created
 

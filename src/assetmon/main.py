@@ -245,13 +245,14 @@ async def api_cleanup_merge(request: Request):
 
 @app.get("/api/folders/missing")
 def api_folders_missing():
-    """Titles that would get an empty asset folder (preview)."""
+    """Titles and collections that would get an empty asset folder (preview)."""
     missing = STATE.missing_folders()
-    by_lib = {}
-    for lib, _ in missing:
+    by_lib, by_kind = {}, {"title": 0, "collection": 0}
+    for lib, _, kind in missing:
         by_lib[lib] = by_lib.get(lib, 0) + 1
-    return {"count": len(missing), "by_library": by_lib,
-            "sample": [f"{lib}/{folder}" for lib, folder in missing[:8]]}
+        by_kind[kind] += 1
+    return {"count": len(missing), "by_library": by_lib, "by_kind": by_kind,
+            "sample": [f"{lib}/{folder}" for lib, folder, _ in missing[:8]]}
 
 
 @app.post("/api/folders/create")
