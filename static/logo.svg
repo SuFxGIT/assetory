@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="assetory">
+  <!-- Palette mirrors app.css: ink #17181b, rule #3e4048, paper #edebe6, signal #e9b44c. -->
+  <rect width="64" height="64" rx="14" fill="#17181b"/>
+  <rect x="23" y="13" width="26" height="36" rx="3.5" fill="#3e4048"/>
+  <g clip-path="url(#sheet)">
+    <rect x="15" y="17" width="26" height="36" fill="#edebe6"/>
+    <rect x="15" y="17" width="6" height="36" fill="#e9b44c"/>
+    <circle cx="35" cy="25.5" r="3" fill="#17181b"/>
+    <path d="M21 53 V49 L29 38.5 L33.8 44.5 L37 40.5 L41 45.5 V53 Z" fill="#17181b"/>
+  </g>
+  <clipPath id="sheet"><rect x="15" y="17" width="26" height="36" rx="3.5"/></clipPath>
+</svg>

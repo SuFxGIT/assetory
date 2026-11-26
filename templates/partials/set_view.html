@@ -1,0 +1,88 @@
+{% from "macros/plate.html" import plate %}
+{% if error %}
+  <div class="notice notice--alarm" role="alert">
+    <h2>{{ icon('circle-alert', 17) }} Could not load the set</h2>
+    <p>{{ error }}</p>
+    <p>ThePosterDB may be rate limiting. Wait a moment and try again.</p>
+  </div>
+{% elif set_page %}
+  {% set sp = set_page %}
+  {% set qs = 'term=' ~ (term|urlencode) ~ '&section=' ~ section ~ target_qs|default('') %}
+  {% include "partials/target.html" %}
+
+  <div class="stack-head">
+    <p class="eyebrow">
+      {% if from_title %}
+      <a class="backlink" href="/title/{{ from_title }}?{{ qs }}"
+         hx-get="/title/{{ from_title }}?{{ qs }}" hx-target="#main"
+         hx-push-url="true" hx-swap="innerHTML">
+        {{ icon('chevron-left', 12) }} Back to all posters
+      </a> ·
+      {% elif term %}
+      <a class="backlink" href="/search?{{ qs }}" hx-get="/search?{{ qs }}"
+         hx-target="#main" hx-push-url="true" hx-swap="innerHTML">
+        {{ icon('chevron-left', 12) }} Back to results
+      </a> ·
+      {% endif %}
+      Set{% if sp.uploader %} by <strong class="by">{{ sp.uploader }}</strong>{% endif %}
+    </p>
+    <h1>{{ sp.title }}</h1>
+  </div>
+
+  {% if not sp.groups %}
+    <div class="notice">
+      <h2>This set is empty</h2>
+      <p>ThePosterDB lists no posters on it. Go back and pick another poster.</p>
+    </div>
+  {% else %}
+    {% for group in sp.groups %}
+    {# The target folder belongs to the set you opened, never to the linked
+       sets shown under it — those are other titles. #}
+    {% set g_into = into if loop.first else '' %}
+    <section class="setblock">
+      <div class="setblock__head">
+        <div>
+          <p class="eyebrow">
+            {% if loop.first %}This set{% else %}Linked set{% endif %}
+            · {{ group.count }} poster{{ 's' if group.count != 1 }}
+
+          </p>
+          {% if not loop.first %}<h2>{{ group.title }}</h2>{% endif %}
+        </div>
+        <div class="setblock__actions">
+          <button class="btn" type="button"
+                  hx-post="/download-set" hx-target="#toaster" hx-swap="beforeend"
+                  hx-disabled-elt="this"
+                  hx-vals='{{ {"set_id": group.set_id, "section": section, "folder_name": g_into or ""} | tojson }}'
+                  hx-include="#subfolder">
+            <span class="btn-idle">{{ icon('layers', 14) }} Save all {{ group.count }}</span>
+            <span class="btn-busy">{{ icon('loader-circle', 14, 'spin') }} Saving {{ group.count }} posters…</span>
+          </button>
+
+          {# Skipping the headline poster is for a library that already has
+             its collection art or show cover and only wants the members. #}
+          {% if group.can_skip_cover %}
+          <button class="btn-outline" type="button"
+                  hx-post="/download-set" hx-target="#toaster" hx-swap="beforeend"
+                  hx-disabled-elt="this"
+                  hx-vals='{{ {"set_id": group.set_id, "section": section, "skip_cover": "1", "folder_name": g_into or ""} | tojson }}'
+                  hx-include="#subfolder"
+                  title="Skips {{ group.cover.display }}">
+            <span class="btn-idle">{{ icon('download', 14) }} Save {{ group.members|length }}, skip cover</span>
+            <span class="btn-busy">{{ icon('loader-circle', 14, 'spin') }} Saving {{ group.members|length }} posters…</span>
+          </button>
+          {% endif %}
+        </div>
+      </div>
+
+      <ul class="plates">
+        {# In a collection set only the collection artwork fills the target
+           folder; member films keep folders named after themselves. #}
+        {% set single = (group.posters|map(attribute='title')|unique|list|length) == 1 %}
+        {% for p in group.posters %}{{ plate(p, section, qs, link_set=False,
+             into=(g_into if single or (group.cover and p.poster_id == group.cover.poster_id) else '')) }}{% endfor %}
+      </ul>
+    </section>
+    {% endfor %}
+  {% endif %}
+{% endif %}

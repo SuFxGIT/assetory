@@ -1,0 +1,16 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+
+# Local runtime config — config.example.yml is the tracked template
+config/config.yml
+
+.DS_Store
+*.swp
+
+# Local reference material — browser-saved pages with inlined base64 images
+# (~9.5 MB). The trimmed, live-fetched equivalents are in tests/fixtures/.
+.agents/references/

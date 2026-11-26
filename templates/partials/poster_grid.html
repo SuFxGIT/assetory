@@ -1,0 +1,80 @@
+{% from "macros/plate.html" import plate %}
+{% if error %}
+  <div class="notice notice--alarm" role="alert">
+    <h2>{{ icon('circle-alert', 17) }} Could not load posters</h2>
+    <p>{{ error }}</p>
+    <p>ThePosterDB may be rate limiting. Wait a moment and try again.</p>
+  </div>
+{% elif poster_page %}
+  {% set pp = poster_page %}
+  {% set qs = 'term=' ~ (term|urlencode) ~ '&section=' ~ section ~ target_qs|default('') %}
+  {% include "partials/target.html" %}
+
+  <div class="stack-head">
+    <p class="eyebrow">
+      {% if term %}
+      <a class="backlink" href="/search?{{ qs }}" hx-get="/search?{{ qs }}"
+         hx-target="#main" hx-push-url="true" hx-swap="innerHTML">
+        {{ icon('chevron-left', 12) }} Back to results
+      </a>
+      {% endif %}
+    </p>
+    <h1>{{ pp.title }}</h1>
+  </div>
+
+  {# Filters come off the page itself — a title only offers the seasons,
+     languages and variations it actually has. #}
+  {% if pp.filters %}
+  <form class="filters" hx-get="/title/{{ pp.poster_id }}" hx-target="#main"
+        hx-push-url="true" hx-swap="innerHTML" hx-trigger="change">
+    <input type="hidden" name="term" value="{{ term }}">
+    <input type="hidden" name="section" value="{{ section }}">
+    {% if into %}<input type="hidden" name="into" value="{{ into }}"><input type="hidden" name="lib" value="{{ lib }}">{% endif %}
+    {% for name, options in pp.filters.items() %}
+    <div class="filters__field">
+      <label for="f-{{ name }}">{{ name }}</label>
+      <select class="select" id="f-{{ name }}" name="{{ name }}" autocomplete="off">
+        {% for o in options %}
+        <option value="{{ o.value }}" {% if o.selected %}selected{% endif %}>{{ o.label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    {% endfor %}
+  </form>
+  {% endif %}
+
+  <hr class="rule">
+
+  {% if not pp.posters %}
+    <div class="notice">
+      <h2>No posters match these filters</h2>
+      <p>Widen a filter — set Textless to All, or Variation to All — to see more.</p>
+    </div>
+  {% else %}
+    <p class="eyebrow">{{ pp.posters|length }} posters · page {{ pp.page }}</p>
+    <ul class="plates">
+      {% for p in pp.posters %}
+      {{ plate(p, section, qs ~ '&from_title=' ~ pp.poster_id, into=into) }}
+      {% endfor %}
+    </ul>
+
+    {% if pp.has_prev or pp.has_next %}
+    {% set fq = [] %}
+    {% for k, v in active_filters.items() %}{% set _ = fq.append(k ~ '=' ~ (v|urlencode)) %}{% endfor %}
+    {% set base = '/title/' ~ pp.poster_id ~ '?' ~ qs ~ '&' ~ fq|join('&') %}
+    <nav class="pager" aria-label="Poster pages">
+      {% if pp.has_prev %}
+      <a class="btn-outline" href="{{ base }}&page={{ pp.page - 1 }}"
+         hx-get="{{ base }}&page={{ pp.page - 1 }}" hx-target="#main"
+         hx-push-url="true" hx-swap="innerHTML">{{ icon('chevron-left', 14) }} Previous</a>
+      {% endif %}
+      <span class="eyebrow mono">Page {{ pp.page }}</span>
+      {% if pp.has_next %}
+      <a class="btn-outline" href="{{ base }}&page={{ pp.page + 1 }}"
+         hx-get="{{ base }}&page={{ pp.page + 1 }}" hx-target="#main"
+         hx-push-url="true" hx-swap="innerHTML">Next {{ icon('chevron-right', 14) }}</a>
+      {% endif %}
+    </nav>
+    {% endif %}
+  {% endif %}
+{% endif %}

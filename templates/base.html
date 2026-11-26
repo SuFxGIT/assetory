@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en" class="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#26272b">
+<title>{% block title %}Assetory{% endblock %}</title>
+<link rel="icon" href="/static/favicon-32.png?v={{ v }}" type="image/png" sizes="32x32">
+<link rel="icon" href="/static/logo.svg?v={{ v }}" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/static/logo.png">
+<link rel="preload" as="font" type="font/woff2" href="/static/fonts/plex-sans-400.woff2" crossorigin>
+<link rel="preload" as="font" type="font/woff2" href="/static/fonts/plex-cond-700.woff2" crossorigin>
+<link rel="stylesheet" href="/static/css/basecoat.min.css?v={{ v }}">
+<link rel="stylesheet" href="/static/css/app.css?v={{ v }}">
+<script src="/static/js/htmx.min.js?v={{ v }}" defer></script>
+<script src="/static/js/app.js?v={{ v }}" defer></script>
+{% block head %}{% endblock %}
+</head>
+<body{% if home %} class="is-home"{% endif %}>
+<div class="railway" aria-hidden="true"><span></span></div>
+<a class="skip-link" href="#main">Skip to content</a>
+
+<header class="masthead">
+  <div class="masthead__row">
+    <a class="wordmark" href="/" translate="no"><img class="wordmark__mark" src="/static/logo.svg?v={{ v }}" width="22" height="22" alt="">Assetory</a>
+
+    {# From the home page a search is a plain page load: Asset Monitor is a
+       live app, not a fragment htmx can swap out and restore. #}
+    <form class="masthead__search" role="search" action="/search" method="get"
+          {% if not home %}hx-get="/search" hx-target="#main" hx-push-url="true" hx-swap="innerHTML"{% endif %}>
+      <div class="input-group">
+        <label class="sr-only" for="term">Search for a title</label>
+        <input class="input" type="search" id="term" name="term" value="{{ term|default('') }}"
+               placeholder="Search a title…" autocomplete="off" spellcheck="false"
+               enterkeyhint="search" maxlength="200">
+        <select class="select" name="section" aria-label="Category">
+          {% for s in SECTIONS %}
+          <option value="{{ s }}" {% if s == section %}selected{% endif %}>{{ s|capitalize }}</option>
+          {% endfor %}
+        </select>
+        <button class="btn" type="submit">
+          <span class="btn-idle">{{ icon('search', 15) }} Search</span>
+          <span class="btn-busy">{{ icon('loader-circle', 15, 'spin') }} Searching…</span>
+        </button>
+      </div>
+    </form>
+
+    {% if not home %}
+    <a class="masthead__nav" href="/" title="Back to your libraries">
+      {{ icon('layers', 15) }}<span>Libraries</span>
+    </a>
+    {% endif %}
+
+    <div class="masthead__dest" id="destination">
+      {% include "partials/destination.html" %}
+    </div>
+  </div>
+</header>
+
+<main id="main" class="sheet" tabindex="-1">
+  {% block main %}{% endblock %}
+</main>
+
+<div class="toaster" id="toaster" role="status" aria-live="polite" aria-atomic="false"></div>
+</body>
+</html>

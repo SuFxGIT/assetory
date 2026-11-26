@@ -1,0 +1,41 @@
+{# Destination picker. Sits inline in the masthead on the same baseline as
+   the search controls — a stacked label made it taller than everything
+   beside it and nothing lined up. The folder icon is the label; the real
+   one is there for assistive tech. #}
+<div class="dest">
+  <label class="sr-only" for="subfolder">Destination folder</label>
+  <span class="dest__icon" aria-hidden="true">{{ icon('folder', 14) }}</span>
+  <select class="dest__select" id="subfolder" name="subfolder" autocomplete="off"
+          data-remember="destination">
+    {% if not subfolders %}
+      <option value="">No folders yet</option>
+    {% else %}
+      <option value="">Choose a folder…</option>
+      {% for f in subfolders %}
+      <option value="{{ f.name }}"
+        {% if f.name == (selected or settings.default_subfolder) %}selected{% endif %}>
+        {{ f.name }}{% if f.title_count %} · {{ f.title_count }}{% endif %}
+      </option>
+      {% endfor %}
+    {% endif %}
+  </select>
+  <button class="dest__add" type="button" data-open-dialog="new-folder"
+          aria-label="Create a new destination folder" title="New folder">
+    {{ icon('folder-plus', 14) }}
+  </button>
+</div>
+
+<dialog id="new-folder" class="dialog">
+  <form method="dialog" hx-post="/folders" hx-target="#destination" hx-swap="innerHTML">
+    <h2>New Folder</h2>
+    <p class="dialog__hint">Created directly under the asset folder.</p>
+    <label class="sr-only" for="new-folder-name">Folder name</label>
+    <input class="input" id="new-folder-name" name="name" type="text" required
+           maxlength="80" autocomplete="off" spellcheck="false" placeholder="e.g. Posters">
+    <div class="dialog__actions">
+      <button class="btn-outline" type="button" data-close-dialog>Cancel</button>
+      <button class="btn" type="submit">Create Folder</button>
+    </div>
+  </form>
+</dialog>
+{% if created %}<template data-created="{{ created }}"></template>{% endif %}

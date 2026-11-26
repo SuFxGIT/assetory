@@ -1,0 +1,10 @@
+{# Shown while a "missing poster" click is being filled: saves go into this
+   existing folder instead of one named from ThePosterDB's title. #}
+{% if into %}
+<div class="target" data-target-lib="{{ lib }}">
+  {{ icon('folder', 14) }}
+  <span>Saving into <strong>{{ lib }}/{{ into }}</strong></span>
+  <button class="target__clear" type="button" data-clear-target
+          title="Name the folder from ThePosterDB's title instead">{{ icon('x', 13) }} Use poster title</button>
+</div>
+{% endif %}

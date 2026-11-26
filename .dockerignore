@@ -1,0 +1,15 @@
+.git/
+.venv/
+.agent/
+.agents/
+docs/
+tests/
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+.gitignore
+README.md
+requirements-dev.txt
+docker-compose*.yml
+config/config.yml

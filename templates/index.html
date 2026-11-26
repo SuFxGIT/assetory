@@ -1,0 +1,3 @@
+{% extends "base.html" %}
+{% block title %}{% if term %}{{ term }} — {% endif %}Assetory{% endblock %}
+{% block main %}{% include "partials/search_results.html" %}{% endblock %}

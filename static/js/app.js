@@ -1,0 +1,166 @@
+/* assetory — the small amount of state that genuinely belongs in the
+   browser. Everything else is server-rendered and lives in the URL. */
+(function () {
+  "use strict";
+
+  var STORE_KEY = "assetory.destination";
+  var SECTION_KEY = "assetory.section";
+  var SECTIONS = ["movies", "shows", "collections"];
+
+  /* localStorage throws outright in some privacy modes, so every access is
+     guarded and the page must render correctly with nothing stored. */
+  function readStore(key) {
+    try { return window.localStorage.getItem(key); } catch (e) { return null; }
+  }
+  function writeStore(key, value) {
+    try { window.localStorage.setItem(key, value); } catch (e) { /* not fatal */ }
+  }
+
+  function restoreDestination() {
+    var select = document.getElementById("subfolder");
+    if (!select) return;
+    var saved = readStore(STORE_KEY);
+    if (saved && !select.value) {
+      var match = Array.prototype.some.call(select.options, function (o) {
+        return o.value === saved;
+      });
+      if (match) select.value = saved;
+    }
+    if (select.dataset.bound) return;
+    select.dataset.bound = "1";
+    select.addEventListener("change", function () { writeStore(STORE_KEY, select.value); });
+  }
+
+  function setDestination(name) {
+    var select = document.getElementById("subfolder");
+    if (!select || !name) return;
+    var match = Array.prototype.some.call(select.options, function (o) {
+      return o.value === name;
+    });
+    if (match) {
+      select.value = name;
+      writeStore(STORE_KEY, name);
+    }
+  }
+
+  /* The masthead sits outside #main, so htmx never re-renders it. Its
+     category <select> kept whatever the page was first served with — the
+     configured default, "shows" — and two things put that back without
+     you touching it: the Back button (htmx restores a snapshot of the page
+     markup, where the "selected" attribute still names the first-served
+     option) and any full load of "/" (the logo link). So the masthead is
+     synced from the URL after every swap and history restore, and the
+     category you last searched is remembered for pages with none in the
+     URL. Same for the search box and, when a missing-poster target is
+     active, the destination folder. */
+  function syncMasthead() {
+    var params = new URLSearchParams(window.location.search);
+    var select = document.querySelector('.masthead__search select[name="section"]');
+    if (select) {
+      var section = (params.get("section") || "").toLowerCase();
+      if (SECTIONS.indexOf(section) !== -1) {
+        writeStore(SECTION_KEY, section);
+      } else {
+        section = readStore(SECTION_KEY);
+      }
+      if (SECTIONS.indexOf(section) !== -1) select.value = section;
+      if (!select.dataset.bound) {
+        select.dataset.bound = "1";
+        select.addEventListener("change", function () { writeStore(SECTION_KEY, select.value); });
+      }
+    }
+    var term = document.getElementById("term");
+    if (term && document.activeElement !== term) term.value = params.get("term") || "";
+    if (params.get("into")) setDestination(params.get("lib"));
+  }
+
+  /* A freshly created folder becomes the selection, so the next click lands
+     where you just said you wanted it. */
+  function adoptCreatedFolder(root) {
+    var flag = root.querySelector ? root.querySelector("template[data-created]") : null;
+    if (!flag) return;
+    var name = flag.getAttribute("data-created");
+    var select = document.getElementById("subfolder");
+    if (select && name) {
+      select.value = name;
+      writeStore(STORE_KEY, name);
+    }
+    var dialog = document.getElementById("new-folder");
+    if (dialog && dialog.open) dialog.close();
+  }
+
+  document.addEventListener("click", function (ev) {
+    var opener = ev.target.closest("[data-open-dialog]");
+    if (opener) {
+      var dialog = document.getElementById(opener.getAttribute("data-open-dialog"));
+      if (dialog) {
+        dialog.showModal();
+        var field = dialog.querySelector("input");
+        if (field) { field.value = ""; field.focus(); }
+      }
+      return;
+    }
+    if (ev.target.closest("[data-clear-target]")) {
+      var url = new URL(window.location.href);
+      url.searchParams.delete("into");
+      url.searchParams.delete("lib");
+      window.location.assign(url.toString());
+      return;
+    }
+    var closer = ev.target.closest("[data-close-dialog]");
+    if (closer) {
+      var owner = closer.closest("dialog");
+      if (owner) owner.close();
+    }
+  });
+
+  /* Toasts clear themselves; errors linger long enough to be read. */
+  function scheduleDismiss(node) {
+    if (!node || node.dataset.timed) return;
+    node.dataset.timed = "1";
+    var isError = node.classList.contains("slip-toast--error");
+    window.setTimeout(function () {
+      node.style.transition = "opacity 180ms ease";
+      node.style.opacity = "0";
+      window.setTimeout(function () { node.remove(); }, 200);
+    }, isError ? 9000 : 4500);
+  }
+
+  document.addEventListener("htmx:afterSwap", function (ev) {
+    restoreDestination();
+    adoptCreatedFolder(ev.target);
+    document.querySelectorAll("#toaster [data-toast]").forEach(scheduleDismiss);
+    if (ev.detail && ev.detail.target && ev.detail.target.id === "main") {
+      window.scrollTo({ top: 0, behavior: "instant" });
+    }
+  });
+
+  /* A failed request still returns a rendered toast, so let it through
+     rather than letting htmx swallow the response. */
+  document.addEventListener("htmx:beforeSwap", function (ev) {
+    if (ev.detail.xhr && ev.detail.xhr.status >= 400) ev.detail.shouldSwap = true;
+  });
+
+  /* Page-level busy state. Counted rather than a boolean, so two overlapping
+     requests do not clear the bar when the first of them finishes. */
+  var inFlight = 0;
+  function setBusy(delta) {
+    inFlight = Math.max(0, inFlight + delta);
+    document.body.classList.toggle("is-busy", inFlight > 0);
+  }
+  document.addEventListener("htmx:beforeRequest", function () { setBusy(1); });
+  document.addEventListener("htmx:afterRequest", function () { setBusy(-1); });
+  document.addEventListener("htmx:sendError", function () { setBusy(-1); });
+  document.addEventListener("htmx:timeout", function () { setBusy(-1); });
+
+  /* URL changes land after the swap, so sync once htmx has pushed it. */
+  document.addEventListener("htmx:pushedIntoHistory", syncMasthead);
+  document.addEventListener("htmx:historyRestore", syncMasthead);
+  window.addEventListener("popstate", function () { window.setTimeout(syncMasthead, 0); });
+
+  document.addEventListener("DOMContentLoaded", function () {
+    restoreDestination();
+    syncMasthead();
+    document.querySelectorAll("#toaster [data-toast]").forEach(scheduleDismiss);
+  });
+})();

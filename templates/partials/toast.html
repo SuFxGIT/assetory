@@ -1,0 +1,6 @@
+<div class="slip-toast{% if level == 'error' %} slip-toast--error{% endif %}" data-toast>
+  <div class="slip-toast__title">
+    {{ icon('circle-alert' if level == 'error' else 'check', 14) }}{{ toast_title }}
+  </div>
+  <div class="slip-toast__body mono">{{ message }}</div>
+</div>

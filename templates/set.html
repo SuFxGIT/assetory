@@ -1,0 +1,3 @@
+{% extends "base.html" %}
+{% block title %}{{ set_page.title if set_page else 'Set' }} — Assetory{% endblock %}
+{% block main %}{% include "partials/set_view.html" %}{% endblock %}

@@ -1,0 +1,25 @@
+# assetory — every setting is optional.
+# Copy to config.yml and mount at /config/config.yml to override the defaults.
+
+# Section the search form opens on: movies | shows | collections
+default_section: shows
+
+# Subfolder under /asset_folder pre-selected as the download destination.
+# Leave blank to have the UI ask each session.
+default_subfolder: Posters
+
+# Folder naming, Radarr-compatible. Tokens: {CleanTitle} {Title} {Release Year}
+folder_format: "{CleanTitle} ({Release Year})"
+collection_folder_format: "{CleanTitle}"
+
+# Filters the poster grid opens with. A title only offers the seasons,
+# languages and variations it actually has, so anything missing is dropped.
+default_filters:
+  textless: Non-Textless   # All | Non-Textless | Textless
+  language: all            # all | en | txt | …
+  season: "n"              # n = show cover, 0 = specials, 1.. = season
+  sort: Downloads          # Alphabetical | Oldest | Recent | Downloads | Likes | Views
+  variation: orig          # all | orig | ext_cut | rem | …
+
+# How long a fetched page stays cached, in seconds.
+cache_ttl_seconds: 300

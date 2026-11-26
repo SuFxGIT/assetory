@@ -1,0 +1,63 @@
+{# One poster tile.
+
+   Actions live in a permanent bar beneath the artwork rather than inside the
+   hover overlay, so they are reachable without hovering and work on touch.
+   They are icon-only; each carries a title and an aria-label, because an
+   icon on its own names nothing.
+
+   The overlay is kept for what the poster *is* — title and uploader — which
+   is reference material rather than something you act on.
+
+   link_set: inside a set view there is nowhere further to go, so Save takes
+   the whole bar. #}
+{% macro plate(p, section, qs='', link_set=True, into='') %}
+{% set show_set = link_set and p.in_set %}
+<li>
+  <div class="plate">
+    <div class="plate__art">
+      {% if p.thumb_url %}
+      <img class="plate__img" src="/thumb?u={{ p.thumb_url|urlencode }}" alt=""
+           width="400" height="600" loading="lazy" decoding="async"
+           referrerpolicy="no-referrer">
+      {% else %}
+      <span class="plate__img plate__img--missing">{{ icon('image', 22) }}</span>
+      {% endif %}
+
+      {% if p.season is not none %}
+      <span class="plate__badge">Season {{ p.season }}</span>
+      {% endif %}
+
+      <div class="plate__veil">
+        <p class="plate__title">{{ p.display }}</p>
+        <p class="plate__by">by <span>{{ p.uploader or 'unknown' }}</span></p>
+      </div>
+    </div>
+
+    <div class="plate__bar">
+      {% if show_set %}
+      <a class="plate__act" href="/set/{{ p.set_id }}?{{ qs }}"
+         hx-get="/set/{{ p.set_id }}?{{ qs }}" hx-target="#main"
+         hx-push-url="true" hx-swap="innerHTML"
+         title="Open set of {{ p.set_count }} posters"
+         aria-label="Open the set of {{ p.set_count }} posters containing {{ p.alt_text }}">
+        <span class="btn-idle">{{ icon('layers', 15) }}<b>{{ p.set_count }}</b></span>
+        <span class="btn-busy">{{ icon('loader-circle', 15, 'spin') }}</span>
+      </a>
+      {% endif %}
+      <button class="plate__act plate__act--save" type="button"
+              hx-post="/download" hx-target="#toaster" hx-swap="beforeend"
+              hx-disabled-elt="this"
+              hx-vals='{{ {
+                "poster_id": p.poster_id, "title": p.title, "year": p.year,
+                "season": p.season if p.season is not none else "",
+                "section": section, "folder_name": into or "" } | tojson }}'
+              hx-include="#subfolder"
+              title="Save poster"
+              aria-label="Save {{ p.alt_text }}">
+        <span class="btn-idle">{{ icon('download', 15) }}</span>
+        <span class="btn-busy">{{ icon('loader-circle', 15, 'spin') }}</span>
+      </button>
+    </div>
+  </div>
+</li>
+{% endmacro %}
