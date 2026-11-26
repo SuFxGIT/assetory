@@ -1,5 +1,6 @@
 """Discover and create destination subfolders under the asset root."""
 import logging
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -12,10 +13,42 @@ class FolderError(Exception):
     """The asset folder is unusable, or a subfolder name was rejected."""
 
 
+# Folder names that hold series; checked before films so "anime movies"
+# would still read as anime. Everything else is "other" (Demos, Music, ...).
+_SHOWS_RE = re.compile(r"\b(tv|shows?|series|anime|kids tv)\b", re.IGNORECASE)
+_MOVIES_RE = re.compile(r"\b(movies?|films?|cinema)\b", re.IGNORECASE)
+
+KIND_LABELS = {"movies": "Movies", "shows": "TV & anime", "other": "Other"}
+
+
+def folder_kind(name: str) -> str:
+    """movies | shows | other, from a library folder's name."""
+    if _SHOWS_RE.search(name):
+        return "shows"
+    if _MOVIES_RE.search(name):
+        return "movies"
+    return "other"
+
+
 @dataclass(frozen=True)
 class Subfolder:
     name: str
     title_count: int
+
+    @property
+    def kind(self) -> str:
+        return folder_kind(self.name)
+
+
+def grouped(subfolders: list["Subfolder"]) -> list[tuple[str, list["Subfolder"]]]:
+    """Subfolders in display groups: Movies, TV & anime, Other (empty ones
+    dropped), each alphabetical."""
+    out = []
+    for kind, label in KIND_LABELS.items():
+        members = [f for f in subfolders if f.kind == kind]
+        if members:
+            out.append((label, members))
+    return out
 
 
 def list_subfolders(asset_root: Path) -> list[Subfolder]:

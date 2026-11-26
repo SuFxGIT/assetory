@@ -5,7 +5,7 @@
 <h1 align="center">Assetory</h1>
 
 <p align="center">
-  See which posters your Plex libraries are missing, and fill them from ThePosterDB in two clicks.
+  See which posters your Plex libraries are missing, and fill or replace them from ThePosterDB in two clicks.
 </p>
 
 <p align="center">
@@ -23,7 +23,7 @@ updates on its own a moment later.
 ## Contents
 
 - [Libraries](#libraries)
-- [Filling a missing poster](#filling-a-missing-poster)
+- [Filling or replacing a poster](#filling-or-replacing-a-poster)
 - [Poster search](#poster-search)
 - [Output layout](#output-layout)
 - [Running it](#running-it)
@@ -38,8 +38,11 @@ updates on its own a moment later.
 - **Every Plex movie and show library, with its collections.** Each title shows
   the poster from your asset folder, with a green dot when it is present and a
   red dot when it is missing.
-- **Shows carry a season bar** (`2 / 3`). Click a show to see its poster and
-  every season poster, Specials included.
+- **Every poster can be searched for.** Hover over it to see **Search
+  ThePosterDB**. A missing poster is filled; a present one is replaced (the
+  old file goes, whatever its extension or capitalisation).
+- **Shows carry a season bar** (`2 / 3`). Click it to see the show's poster
+  and every season poster, Specials included.
 - **Filtering and sorting:** filter by title, and sort by title, year or
   completeness. **Least complete** puts everything that needs work first.
   There is a grid view and a compact table view.
@@ -48,16 +51,19 @@ updates on its own a moment later.
   inotify, so a new poster shows up within seconds without a sync.
 - **Settings** (gear icon): set the Plex URL and token, an optional TMDb key
   (for authoritative season lists instead of only the seasons Plex has), and
-  which top-level asset folders to scan.
+  which top-level asset folders to scan. **Clean up old thumbnails
+  automatically** (on by default) removes, once a day, cached thumbnails of
+  posters that were replaced or deleted. **Clean now** does it immediately.
 
 <p>
   <img src="docs/screenshots/seasons.jpg" alt="Season posters of a show, one missing" width="445">
   <img src="docs/screenshots/table.jpg" alt="Table view" width="445">
 </p>
 
-## Filling a missing poster
+## Filling or replacing a poster
 
-1. Click a red-dot poster, or a missing season in a show's season view.
+1. Click a poster: a red-dot one to fill it, a green-dot one to replace it, or
+   any season in a show's season view.
 2. Assetory opens a ThePosterDB search for that title, in the right category
    (movies, shows or collections). Results from the matching year are marked
    in amber.
@@ -82,7 +88,8 @@ ThePosterDB instead.
 
 ## Poster search
 
-Use the search box at the top to look up any title, not only missing ones.
+Use the search box at the top to look up any title, not only the ones in your
+libraries. The label on its left names the source being searched.
 
 - Search **movies**, **shows** or **collections**.
 - Browse a title's posters as a grid, filtered by textless, language, season,
@@ -95,12 +102,15 @@ Use the search box at the top to look up any title, not only missing ones.
   individual films or season posters.
 - Linked sets are listed below the one you opened, and each can be saved
   separately.
-- Pick the destination folder in the top bar, or create a new one there.
+- Pick the destination folder in the top bar, where folders are grouped into
+  Movies, TV & anime and Other, with their title counts. You can also create a
+  new one there.
 
 The address bar carries the whole state, so a refresh or a bookmark restores
 exactly what was on screen. That covers the search term, category, title, set,
 every filter, the page number and the target folder.
 
+<img src="docs/screenshots/dropdown.jpg" alt="Destination dropdown grouped into Movies, TV and anime, with title counts" width="900">
 <img src="docs/screenshots/posters.jpg" alt="A title's posters with filters" width="900">
 <img src="docs/screenshots/set.jpg" alt="A collection set, saveable whole or without its cover" width="900">
 
@@ -199,6 +209,7 @@ takes priority over them.
 | `SOURCE_OF_TRUTH` | `plex` | `plex` or `tmdb` |
 | `SYNC_INTERVAL_MINUTES` | `360` | Plex sync interval. A failed sync is retried after 15 minutes |
 | `ASSET_FOLDERS` | | Comma-separated top-level folders to scan. If unset, it scans all of them and the app asks you to choose |
+| `THUMB_CLEANUP` | `true` | Daily cleanup of stale cached thumbnails (also a toggle in Settings) |
 | `PORT` | `8080` | Container-side port |
 | `LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING` or `ERROR` |
 
@@ -265,11 +276,32 @@ Layout:
 
 | Path | |
 |---|---|
-| `src/app.py` | Routes: home, search, title, set, saving, thumbnail proxy |
-| `src/scraper.py`, `src/downloader.py`, `src/naming.py` | ThePosterDB parsing, downloads, Radarr-style folder names |
+| `src/app.py` | The app: home, folders, health, mounting the sources and the Libraries API |
+| `src/web.py` | Shared page rendering, toasts and target-folder handling |
+| `src/providers/` | Poster sources. `theposterdb/` has the scraper and routes (under `/tpdb`), with templates in `templates/theposterdb/` |
+| `src/downloader.py`, `src/naming.py` | Downloads, writes and Radarr-style folder names, shared by every source |
 | `src/target.py` | The missing-poster target folder rules |
 | `src/assetmon/` | Libraries: Plex sync, asset scan and watcher, its API (mounted at `/assets/api`) and script |
 | `templates/home.html`, `static/css/assets.css` | The Libraries page and its styles |
+| `static/js/dropdown.js` | The dropdown used for every select |
+
+### Adding a poster source
+
+A source is a package under `src/providers/` exposing a `PROVIDER`. It
+contains:
+
+- a router under its own prefix (for example `/mediux`);
+- a `search` route that accepts `term`, `section` and the target-folder
+  parameters `into`, `lib` and `year`;
+- the categories it can search.
+
+The source passes the target through to its save buttons, and saves with
+`src.web.resolve_target` and `src.downloader`, so every source writes the
+same layout. List it in `PROVIDERS` in `src/providers/__init__.py`. Two
+things then follow automatically:
+
+- the label in the top bar becomes a source picker;
+- every poster in the Libraries view gets a **Search <source>** button for it.
 
 ### Publishing the image
 

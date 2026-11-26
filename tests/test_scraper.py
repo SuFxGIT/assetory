@@ -5,7 +5,7 @@ scraper goes quiet rather than loud, and only a fixture-backed test notices.
 """
 import pytest
 
-from src import scraper
+from src.providers.theposterdb import scraper
 
 
 class TestSearchUrl:

@@ -33,25 +33,67 @@ async function api(path, opts) {
   return r.json();
 }
 
-/* ---------------- poster search ---------------- */
+/* ---------------- poster sources ---------------- */
 
-/* A missing poster opens assetory's search for that title, in the
-   right category, with the destination set to its asset folder. */
-function searchUrl(s) {
+/* Every poster can be searched for on each poster source, whether it is
+   missing (fill it) or present (replace it). The sources come from the
+   server (src/providers); a second source simply adds a second button. The
+   search opens in the right category, and carries the title's asset folder
+   so a save lands exactly there. */
+const PROVIDERS = (window.ASSETORY && window.ASSETORY.providers) ||
+  [{ id: "tpdb", name: "ThePosterDB", searchPath: "/tpdb/search" }];
+
+function searchUrl(provider, s) {
   const q = new URLSearchParams();
   for (const k of ["term", "section", "year", "into", "lib"]) {
     if (s && s[k]) q.set(k, s[k]);
   }
-  return "/search?" + q.toString();
+  return provider.searchPath + "?" + q.toString();
 }
 
-function goSearch(s) {
-  if (s && s.term) location.href = searchUrl(s);
+function goSearch(s, provider = PROVIDERS[0]) {
+  if (s && s.term) location.href = searchUrl(provider, s);
 }
 
-function markSearchable(el, s) {
+/* Hover actions over a poster: "Search ThePosterDB" (one per source). */
+function searchActions(s) {
+  const box = document.createElement("div");
+  box.className = "src-actions";
+  for (const p of PROVIDERS) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "src-btn";
+    btn.textContent = `Search ${p.name}`;
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      goSearch(s, p);
+    });
+    box.append(btn);
+  }
+  return box;
+}
+
+/* Make a whole tile search the default source on click, with the hover
+   actions inside `thumb`. */
+function makeSearchable(el, thumb, s, present) {
+  if (!s || !s.term) return;
   el.classList.add("searchable");
-  el.title = `Search ThePosterDB for “${s.term}”`;
+  el.title = present
+    ? `Replace the poster for “${s.term}”`
+    : `Find a poster for “${s.term}”`;
+  el.addEventListener("click", () => goSearch(s));
+  thumb.append(searchActions(s));
+}
+
+/* A show's season bar opens its season posters instead. */
+function seasonLink(line, ratingKey) {
+  if (!line) return;
+  line.classList.add("season-link");
+  line.title = "View season posters";
+  line.addEventListener("click", (e) => {
+    e.stopPropagation();
+    openSeasons(ratingKey);
+  });
 }
 
 /* ---------------- sidebar ---------------- */
@@ -237,10 +279,7 @@ function renderCollHeader() {
   } else {
     thumb.textContent = "▨";
   }
-  if (!coll.poster && coll.search) {
-    markSearchable(thumb, coll.search);
-    thumb.addEventListener("click", () => goSearch(coll.search));
-  }
+  makeSearchable(thumb, thumb, coll.search, coll.poster);
   const info = document.createElement("div");
   info.className = "coll-info";
   const title = document.createElement("div");
@@ -312,25 +351,9 @@ function renderGrid(items) {
     }
 
     card.append(thumb, body);
-    if (!it.poster) {
-      // Missing poster: search for it. A show's season bar still opens the
-      // season posters on its own.
-      markSearchable(card, it.search);
-      card.addEventListener("click", () => goSearch(it.search));
-      const line = body.querySelector(".season-line");
-      if (line) {
-        line.classList.add("season-link");
-        line.title = "View season posters";
-        line.addEventListener("click", (e) => {
-          e.stopPropagation();
-          openSeasons(it.ratingKey);
-        });
-      }
-    } else if (it.seasons) {
-      card.style.cursor = "pointer";
-      card.title = "View season posters";
-      card.addEventListener("click", () => openSeasons(it.ratingKey));
-    }
+    if (!it.poster) card.classList.add("is-missing");
+    makeSearchable(card, thumb, it.search, it.poster);
+    seasonLink(body.querySelector(".season-line"), it.ratingKey);
     frag.append(card);
   }
   grid.append(frag);
@@ -344,7 +367,7 @@ function renderTable(items) {
   table.id = "items-table";
   const thead = document.createElement("thead");
   const hr = document.createElement("tr");
-  for (const h of ["", "Title", "Year", "Poster", ...(hasShows ? ["Seasons"] : [])]) {
+  for (const h of ["", "Title", "Year", "Poster", ...(hasShows ? ["Seasons"] : []), ""]) {
     const th = document.createElement("th");
     th.textContent = h;
     hr.append(th);
@@ -408,24 +431,15 @@ function renderTable(items) {
       tr.append(tdSeasons);
     }
 
-    if (!it.poster) {
-      tr.classList.add("clickable");
-      markSearchable(tr, it.search);
-      tr.addEventListener("click", () => goSearch(it.search));
-      const line = tr.querySelector(".t-seasons");
-      if (line) {
-        line.classList.add("season-link");
-        line.title = "View season posters";
-        line.addEventListener("click", (e) => {
-          e.stopPropagation();
-          openSeasons(it.ratingKey);
-        });
-      }
-    } else if (it.seasons) {
-      tr.classList.add("clickable");
-      tr.title = "View season posters";
-      tr.addEventListener("click", () => openSeasons(it.ratingKey));
-    }
+    // Last column: one search button per source.
+    const tdSearch = document.createElement("td");
+    tdSearch.className = "t-search";
+    tdSearch.append(searchActions(it.search));
+    tr.append(tdSearch);
+    tr.classList.add("clickable");
+    if (!it.poster) tr.classList.add("is-missing");
+    makeSearchable(tr, document.createElement("div"), it.search, it.poster);
+    seasonLink(tr.querySelector(".t-seasons"), it.ratingKey);
     tbody.append(tr);
   }
   table.append(thead, tbody);
@@ -473,12 +487,10 @@ async function openSeasons(ratingKey) {
     dot.className = "dot" + (c.present ? " ok" : "");
     label.append(dot, document.createTextNode(c.label));
     card.append(thumb, label);
-    // A missing season (or show poster) searches the show; its set carries
-    // the season posters.
-    if (!c.present && detail.search) {
-      markSearchable(card, detail.search);
-      card.addEventListener("click", () => goSearch(detail.search));
-    }
+    // Any season (or the show poster) searches the show: its posters page
+    // filters by season, and its sets carry every season poster.
+    if (!c.present) card.classList.add("is-missing");
+    makeSearchable(card, thumb, detail.search, c.present);
     sgrid.append(card);
   }
   $("#season-overlay").hidden = false;
@@ -615,8 +627,12 @@ async function openSettings() {
   const { values, sources } = await api("api/settings");
   const form = $("#settings-form");
   for (const [key, value] of Object.entries(values)) {
-    if (form.elements[key]) form.elements[key].value = value;
+    const el = form.elements[key];
+    if (!el) continue;
+    if (el.type === "checkbox") el.checked = Boolean(value);
+    else el.value = value;
   }
+  refreshCacheSummary();
   for (const el of document.querySelectorAll(".origin")) {
     const src = sources[el.dataset.originFor];
     el.textContent = src === "env" ? "from environment" : src === "user" ? "saved" : "";
@@ -634,12 +650,49 @@ function closeSettings() {
   $("#modal-overlay").hidden = true;
 }
 
+function formatBytes(n) {
+  if (n >= 1_048_576) return `${(n / 1_048_576).toFixed(1)} MB`;
+  if (n >= 1024) return `${Math.round(n / 1024)} KB`;
+  return `${n} B`;
+}
+
+async function refreshCacheSummary(note) {
+  const el = $("#cache-summary");
+  try {
+    const c = await api("api/cache");
+    let text = `Thumbnail cache: ${c.files} files, ${formatBytes(c.bytes)}`;
+    if (note) text += ` · ${note}`;
+    else if (c.last_cleanup) {
+      text += " · last cleaned " + new Date(c.last_cleanup).toLocaleString(undefined,
+        { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+    }
+    el.textContent = text;
+  } catch {
+    el.textContent = "";
+  }
+}
+
+async function cleanCacheNow() {
+  const btn = $("#cache-clean-btn");
+  btn.disabled = true;
+  try {
+    const r = await api("api/cache/cleanup", { method: "POST" });
+    await refreshCacheSummary(r.removed
+      ? `removed ${r.removed} (${formatBytes(r.freed)})` : "nothing to remove");
+  } catch {
+    $("#cache-summary").textContent = "Cleanup failed.";
+  } finally {
+    btn.disabled = false;
+  }
+}
+
 async function saveSettings(e) {
   e.preventDefault();
   const form = $("#settings-form");
   const body = {};
   for (const el of form.querySelectorAll("input, select")) {
-    body[el.name] = el.value;
+    if (!el.name) continue;
+    body[el.name] = el.type === "checkbox" ? el.checked : el.value;
   }
   const msg = $("#settings-msg");
   try {
@@ -823,6 +876,7 @@ $("#modal-overlay").addEventListener("click", (e) => {
   if (e.target.id === "modal-overlay") closeSettings();
 });
 $("#settings-form").addEventListener("submit", saveSettings);
+$("#cache-clean-btn").addEventListener("click", cleanCacheNow);
 $("#choose-folders-btn").addEventListener("click", () => { closeSettings(); openFolders(); });
 $("#folders-banner-link").addEventListener("click", () => openFolders());
 $("#folders-cancel").addEventListener("click", closeFolders);

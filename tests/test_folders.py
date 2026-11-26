@@ -63,3 +63,10 @@ class TestExistingTitles:
 
     def test_missing_subfolder_is_empty(self, assets):
         assert existing_titles(assets, "Nope") == []
+
+
+def test_folder_kind_groups_libraries():
+    from src.folders import folder_kind
+    assert [folder_kind(n) for n in ("Movies", "Movies 4K", "french movies", "arabic movies")] == ["movies"] * 4
+    assert [folder_kind(n) for n in ("TV Shows", "TV Shows 4K", "anime", "arabic tv")] == ["shows"] * 4
+    assert [folder_kind(n) for n in ("Demos", "Music")] == ["other"] * 2

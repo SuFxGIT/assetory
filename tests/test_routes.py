@@ -27,13 +27,23 @@ def test_cross_site_sync_refused():
 
 
 def test_empty_search_goes_home():
-    r = client.get("/search?term=", follow_redirects=False)
+    r = client.get("/tpdb/search?term=", follow_redirects=False)
     assert r.status_code == 303 and r.headers["location"] == "/"
-    r = client.get("/search?term=", headers={"HX-Request": "true"}, follow_redirects=False)
+    r = client.get("/tpdb/search?term=", headers={"HX-Request": "true"}, follow_redirects=False)
     assert r.headers.get("HX-Redirect") == "/"
 
 
 def test_bad_target_folder_refused():
-    r = client.post("/download", data={"poster_id": "1", "title": "x", "subfolder": "Movies",
+    r = client.post("/tpdb/download", data={"poster_id": "1", "title": "x", "subfolder": "Movies",
                                        "folder_name": "../escape"})
     assert r.status_code == 400 and "Bad target folder" in r.text
+
+
+def test_old_urls_redirect_to_theposterdb():
+    r = client.get("/title/401216?term=Fallout&section=shows", follow_redirects=False)
+    assert r.status_code == 301
+    assert r.headers["location"] == "/tpdb/title/401216?term=Fallout&section=shows"
+
+
+def test_providers_listed_in_health():
+    assert "tpdb" in client.get("/healthz").json()["sources"]

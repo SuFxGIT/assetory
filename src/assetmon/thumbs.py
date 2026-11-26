@@ -27,6 +27,61 @@ def resolve_asset(assets_dir, rel):
     return target if os.path.isfile(target) else None
 
 
+def _cache_key(rel, st):
+    return hashlib.sha1(
+        f"{rel}|{int(st.st_mtime)}|{st.st_size}|{THUMB_HEIGHT}".encode()).hexdigest()
+
+
+def cache_stats():
+    """(files, bytes) currently in the thumbnail cache."""
+    files = size = 0
+    try:
+        with os.scandir(THUMB_DIR) as it:
+            for e in it:
+                if e.is_file():
+                    files += 1
+                    size += e.stat().st_size
+    except OSError:
+        pass
+    return files, size
+
+
+def cleanup(assets_dir, rels):
+    """Delete cached thumbnails that no current poster would use.
+
+    A thumbnail's name is a hash of the poster's path, mtime and size, so a
+    replaced poster leaves its old thumbnail behind. ``rels`` is every poster
+    path the Libraries view can show right now; anything else in the cache
+    is stale. Returns (files removed, bytes freed).
+    """
+    wanted = set()
+    base = os.path.realpath(assets_dir) if assets_dir else ""
+    for rel in rels:
+        try:
+            st = os.stat(os.path.join(base, rel))
+        except OSError:
+            continue
+        wanted.add(f"{_cache_key(rel, st)}.webp")
+    removed = freed = 0
+    try:
+        entries = list(os.scandir(THUMB_DIR))
+    except OSError:
+        return 0, 0
+    for e in entries:
+        if not e.is_file() or e.name in wanted:
+            continue
+        try:
+            size = e.stat().st_size
+            os.unlink(e.path)
+            removed += 1
+            freed += size
+        except OSError:
+            pass
+    if removed:
+        log.info("Thumbnail cleanup: removed %d stale files (%.1f MB)", removed, freed / 1_048_576)
+    return removed, freed
+
+
 def get_thumb(assets_dir, rel):
     """Path to a cached thumbnail for the asset at rel, generating it if needed."""
     source = resolve_asset(assets_dir, rel)
@@ -36,7 +91,7 @@ def get_thumb(assets_dir, rel):
         st = os.stat(source)
     except OSError:
         return None
-    key = hashlib.sha1(f"{rel}|{int(st.st_mtime)}|{st.st_size}|{THUMB_HEIGHT}".encode()).hexdigest()
+    key = _cache_key(rel, st)
     cached = os.path.join(THUMB_DIR, f"{key}.webp")
     if os.path.isfile(cached):
         return cached

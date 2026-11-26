@@ -1,4 +1,4 @@
-{% from "macros/plate.html" import plate %}
+{% from "theposterdb/macros/plate.html" import plate %}
 {% if error %}
   <div class="notice notice--alarm" role="alert">
     <h2>{{ icon('circle-alert', 17) }} Could not load the set</h2>
@@ -13,13 +13,13 @@
   <div class="stack-head">
     <p class="eyebrow">
       {% if from_title %}
-      <a class="backlink" href="/title/{{ from_title }}?{{ qs }}"
-         hx-get="/title/{{ from_title }}?{{ qs }}" hx-target="#main"
+      <a class="backlink" href="/tpdb/title/{{ from_title }}?{{ qs }}"
+         hx-get="/tpdb/title/{{ from_title }}?{{ qs }}" hx-target="#main"
          hx-push-url="true" hx-swap="innerHTML">
         {{ icon('chevron-left', 12) }} Back to all posters
       </a> ·
       {% elif term %}
-      <a class="backlink" href="/search?{{ qs }}" hx-get="/search?{{ qs }}"
+      <a class="backlink" href="/tpdb/search?{{ qs }}" hx-get="/tpdb/search?{{ qs }}"
          hx-target="#main" hx-push-url="true" hx-swap="innerHTML">
         {{ icon('chevron-left', 12) }} Back to results
       </a> ·
@@ -51,7 +51,7 @@
         </div>
         <div class="setblock__actions">
           <button class="btn" type="button"
-                  hx-post="/download-set" hx-target="#toaster" hx-swap="beforeend"
+                  hx-post="/tpdb/download-set" hx-target="#toaster" hx-swap="beforeend"
                   hx-disabled-elt="this"
                   hx-vals='{{ {"set_id": group.set_id, "section": section, "folder_name": g_into or "", "lib": lib if g_into else "", "term": term, "year": target.year if g_into else ""} | tojson }}'
                   hx-include="#subfolder">
@@ -63,7 +63,7 @@
              its collection art or show cover and only wants the members. #}
           {% if group.can_skip_cover %}
           <button class="btn-outline" type="button"
-                  hx-post="/download-set" hx-target="#toaster" hx-swap="beforeend"
+                  hx-post="/tpdb/download-set" hx-target="#toaster" hx-swap="beforeend"
                   hx-disabled-elt="this"
                   hx-vals='{{ {"set_id": group.set_id, "section": section, "skip_cover": "1", "folder_name": g_into or "", "lib": lib if g_into else "", "term": term, "year": target.year if g_into else ""} | tojson }}'
                   hx-include="#subfolder"

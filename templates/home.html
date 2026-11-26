@@ -17,13 +17,19 @@
   <div id="am-main">
     <header id="topbar">
       <input id="search" type="search" placeholder="Filter titles…" aria-label="Filter titles" autocomplete="off" spellcheck="false">
-      <select id="sort">
-        <option value="title-asc">Title A–Z</option>
-        <option value="title-desc">Title Z–A</option>
-        <option value="year-desc">Year ↓</option>
-        <option value="year-asc">Year ↑</option>
-        <option value="completion-asc">Least complete</option>
-        <option value="completion-desc">Most complete</option>
+      <select id="sort" aria-label="Sort" data-dd-group-label>
+        <optgroup label="Title">
+          <option value="title-asc">A → Z</option>
+          <option value="title-desc">Z → A</option>
+        </optgroup>
+        <optgroup label="Year">
+          <option value="year-desc">Newest first</option>
+          <option value="year-asc">Oldest first</option>
+        </optgroup>
+        <optgroup label="Completeness">
+          <option value="completion-asc">Least complete</option>
+          <option value="completion-desc">Most complete</option>
+        </optgroup>
       </select>
       <div id="view-toggle">
         <button id="view-grid-btn" type="button" title="Grid view">
@@ -97,6 +103,18 @@
         <input name="sync_interval_minutes" type="number" min="5" step="5">
         <em class="origin" data-origin-for="sync_interval_minutes"></em>
       </label>
+      <div class="settings-section">
+        <label class="toggle">
+          <input type="checkbox" name="thumb_cleanup" role="switch">
+          <span class="toggle__track" aria-hidden="true"><span class="toggle__thumb"></span></span>
+          <span class="toggle__text">Clean up old thumbnails automatically
+            <small>Once a day, removes thumbnails of posters that were replaced or deleted.</small></span>
+        </label>
+        <div class="field-row cache-row">
+          <span id="cache-summary" class="origin"></span>
+          <button type="button" id="cache-clean-btn">Clean now</button>
+        </div>
+      </div>
       <div class="modal-actions">
         <span id="settings-msg"></span>
         <button type="button" id="settings-cancel">Cancel</button>
@@ -126,5 +144,6 @@
   </div>
 </div>
 </div>
+<script>window.ASSETORY = {{ {"providers": PROVIDERS_JSON}|tojson }};</script>
 <script src="/assets/app.js?v={{ v }}" defer></script>
 {% endblock %}

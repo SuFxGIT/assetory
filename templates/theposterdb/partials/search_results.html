@@ -9,7 +9,7 @@
   <div class="notice">
     <h2>No {{ section }} match “{{ term }}”</h2>
     <p>Check the spelling, or try
-      {% for s in SECTIONS if s != section %}{% set href = '/search?term=' ~ (term|urlencode) ~ '&section=' ~ s ~ ('&year=' ~ year if year and not into else '') ~ target_qs|default('') %}<a class="backlink" href="{{ href }}" hx-get="{{ href }}" hx-target="#main" hx-push-url="true" hx-swap="innerHTML">{{ s }}</a>{% if not loop.last %} or {% endif %}{% endfor %}.</p>
+      {% for s in sections if s != section %}{% set href = '/tpdb/search?term=' ~ (term|urlencode) ~ '&section=' ~ s ~ ('&year=' ~ year if year and not into else '') ~ target_qs|default('') %}<a class="backlink" href="{{ href }}" hx-get="{{ href }}" hx-target="#main" hx-push-url="true" hx-swap="innerHTML">{{ s }}</a>{% if not loop.last %} or {% endif %}{% endfor %}.</p>
   </div>
 {% else %}
   {% include "partials/target.html" %}
@@ -17,7 +17,7 @@
   <hr class="rule">
   <div class="ledger">
     {% for r in results %}
-    {% set href = '/title/' ~ r.poster_id ~ '?term=' ~ (term|urlencode) ~ '&section=' ~ section ~ target_qs|default('') %}
+    {% set href = '/tpdb/title/' ~ r.poster_id ~ '?term=' ~ (term|urlencode) ~ '&section=' ~ section ~ target_qs|default('') %}
     <a class="ledger__row{% if year and r.year == year %} ledger__row--match{% endif %}"
        href="{{ href }}" hx-get="{{ href }}"
        hx-target="#main" hx-push-url="true" hx-swap="innerHTML">

@@ -1,4 +1,4 @@
-{% from "macros/plate.html" import plate %}
+{% from "theposterdb/macros/plate.html" import plate %}
 {% if error %}
   <div class="notice notice--alarm" role="alert">
     <h2>{{ icon('circle-alert', 17) }} Could not load posters</h2>
@@ -13,7 +13,7 @@
   <div class="stack-head">
     <p class="eyebrow">
       {% if term %}
-      <a class="backlink" href="/search?{{ qs }}" hx-get="/search?{{ qs }}"
+      <a class="backlink" href="/tpdb/search?{{ qs }}" hx-get="/tpdb/search?{{ qs }}"
          hx-target="#main" hx-push-url="true" hx-swap="innerHTML">
         {{ icon('chevron-left', 12) }} Back to results
       </a>
@@ -25,7 +25,7 @@
   {# Filters come off the page itself — a title only offers the seasons,
      languages and variations it actually has. #}
   {% if pp.filters %}
-  <form class="filters" hx-get="/title/{{ pp.poster_id }}" hx-target="#main"
+  <form class="filters" hx-get="/tpdb/title/{{ pp.poster_id }}" hx-target="#main"
         hx-push-url="true" hx-swap="innerHTML" hx-trigger="change">
     <input type="hidden" name="term" value="{{ term }}">
     <input type="hidden" name="section" value="{{ section }}">
@@ -61,7 +61,7 @@
     {% if pp.has_prev or pp.has_next %}
     {% set fq = [] %}
     {% for k, v in active_filters.items() %}{% set _ = fq.append(k ~ '=' ~ (v|urlencode)) %}{% endfor %}
-    {% set base = '/title/' ~ pp.poster_id ~ '?' ~ qs ~ '&' ~ fq|join('&') %}
+    {% set base = '/tpdb/title/' ~ pp.poster_id ~ '?' ~ qs ~ '&' ~ fq|join('&') %}
     <nav class="pager" aria-label="Poster pages">
       {% if pp.has_prev %}
       <a class="btn-outline" href="{{ base }}&page={{ pp.page - 1 }}"

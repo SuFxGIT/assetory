@@ -16,7 +16,7 @@
   <div class="plate">
     <div class="plate__art">
       {% if p.thumb_url %}
-      <img class="plate__img" src="/thumb?u={{ p.thumb_url|urlencode }}" alt=""
+      <img class="plate__img" src="/tpdb/thumb?u={{ p.thumb_url|urlencode }}" alt=""
            width="400" height="600" loading="lazy" decoding="async"
            referrerpolicy="no-referrer">
       {% else %}
@@ -35,8 +35,8 @@
 
     <div class="plate__bar">
       {% if show_set %}
-      <a class="plate__act" href="/set/{{ p.set_id }}?{{ qs }}"
-         hx-get="/set/{{ p.set_id }}?{{ qs }}" hx-target="#main"
+      <a class="plate__act" href="/tpdb/set/{{ p.set_id }}?{{ qs }}"
+         hx-get="/tpdb/set/{{ p.set_id }}?{{ qs }}" hx-target="#main"
          hx-push-url="true" hx-swap="innerHTML"
          title="Open set of {{ p.set_count }} posters"
          aria-label="Open the set of {{ p.set_count }} posters containing {{ p.alt_text }}">
@@ -45,7 +45,7 @@
       </a>
       {% endif %}
       <button class="plate__act plate__act--save" type="button"
-              hx-post="/download" hx-target="#toaster" hx-swap="beforeend"
+              hx-post="/tpdb/download" hx-target="#toaster" hx-swap="beforeend"
               hx-disabled-elt="this"
               hx-vals='{{ {
                 "poster_id": p.poster_id, "title": p.title, "year": p.year,

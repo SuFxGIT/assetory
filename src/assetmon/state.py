@@ -33,6 +33,8 @@ class AppState:
         self.syncing = False
         self.last_sync_error = None
         self.last_attempt = 0.0       # time.time() of the last sync attempt
+        self.last_cleanup = 0.0       # time.time() of the last thumbnail cleanup
+        self.last_cleanup_result = None  # {"removed": n, "freed": bytes}
         self.watcher_mode = "disabled"
 
     # ---------- persistence ----------
@@ -125,6 +127,26 @@ class AppState:
                 applied += 1
         log.info("TMDb seasons applied to %d/%d shows", applied, len(shows))
 
+    def poster_paths(self):
+        """Every poster and season-poster path in the current asset index."""
+        with self._lock:
+            rels = []
+            for lib in self.asset_index.values():
+                for entry in lib.values():
+                    if entry.get("poster"):
+                        rels.append(entry["poster"])
+                    rels.extend(entry.get("seasons", {}).values())
+            return rels
+
+    def cleanup_thumbs(self):
+        from . import thumbs
+        settings, _ = get_settings()
+        removed, freed = thumbs.cleanup(settings["assets_dir"], self.poster_paths())
+        with self._lock:
+            self.last_cleanup = time.time()
+            self.last_cleanup_result = {"removed": removed, "freed": freed}
+        return removed, freed
+
     # ---------- status / payloads ----------
 
     def status(self):
@@ -140,6 +162,9 @@ class AppState:
                 "source": get_settings()[0]["source"],
                 "library_count": len(snapshot["libraries"]) if snapshot else 0,
                 "item_count": len(snapshot["items"]) if snapshot else 0,
+                "last_cleanup": (datetime.fromtimestamp(self.last_cleanup, timezone.utc)
+                                 .isoformat(timespec="seconds") if self.last_cleanup else None),
+                "last_cleanup_result": self.last_cleanup_result,
             }
 
     def _item_match_keys(self, library_id):

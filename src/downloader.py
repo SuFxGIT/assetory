@@ -7,6 +7,8 @@ Layout matches poster-downloader so both tools can share an asset folder:
 """
 import asyncio
 import logging
+import re
+from urllib.parse import urlparse
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -63,6 +65,7 @@ def resolve_destination(asset_root: Path, subfolder: str, folder_name: str) -> P
 
 async def fetch_poster_bytes(client: httpx.AsyncClient, url: str) -> bytes:
     """Download poster bytes, retrying on rate limits and transient failures."""
+    site = urlparse(url).hostname or "the poster site"
     for attempt in range(MAX_RETRIES):
         try:
             resp = await client.get(url, headers=download_headers(), follow_redirects=True, timeout=60)
@@ -70,14 +73,14 @@ async def fetch_poster_bytes(client: httpx.AsyncClient, url: str) -> bytes:
             if attempt < MAX_RETRIES - 1:
                 await asyncio.sleep(backoff_seconds(attempt))
                 continue
-            raise DownloadError(f"Could not reach ThePosterDB: {exc}") from exc
+            raise DownloadError(f"Could not reach {site}: {exc}") from exc
 
         if resp.status_code == 200:
             if not resp.content:
                 if attempt < MAX_RETRIES - 1:
                     await asyncio.sleep(backoff_seconds(attempt))
                     continue
-                raise DownloadError("ThePosterDB returned an empty file")
+                raise DownloadError(f"{site} returned an empty file")
             if len(resp.content) > MAX_POSTER_BYTES:
                 raise DownloadError(
                     f"Poster is {len(resp.content) // 1024 // 1024} MB, over the "
@@ -91,11 +94,26 @@ async def fetch_poster_bytes(client: httpx.AsyncClient, url: str) -> bytes:
                 logger.warning("HTTP %d downloading %s — waiting %ds", resp.status_code, url, wait)
                 await asyncio.sleep(wait)
                 continue
-            raise DownloadError(f"ThePosterDB returned HTTP {resp.status_code}; try again shortly")
+            raise DownloadError(f"{site} returned HTTP {resp.status_code}; try again shortly")
 
-        raise DownloadError(f"ThePosterDB returned HTTP {resp.status_code}")
+        raise DownloadError(f"{site} returned HTTP {resp.status_code}")
 
     raise DownloadError(f"Gave up after {MAX_RETRIES} attempts")
+
+
+def _same_slot(dest_dir: Path, stem: str) -> list[Path]:
+    """Existing images that fill the same slot as ``stem``: any extension,
+    any case, and for seasons any zero-padding (Season1, season01, SEASON001).
+    Replacing a poster must clear them all, or Kometa picks one at random."""
+    m = re.fullmatch(r"season(\d+)", stem, re.IGNORECASE)
+    if m:
+        pattern = re.compile(rf"season0*{int(m.group(1))}\.({'|'.join(_IMAGE_EXTENSIONS)})", re.IGNORECASE)
+    else:
+        pattern = re.compile(rf"{re.escape(stem)}\.({'|'.join(_IMAGE_EXTENSIONS)})", re.IGNORECASE)
+    try:
+        return [p for p in dest_dir.iterdir() if p.is_file() and pattern.fullmatch(p.name)]
+    except OSError:
+        return []
 
 
 def write_poster(data: bytes, dest_dir: Path, stem: str) -> DownloadResult:
@@ -105,8 +123,8 @@ def write_poster(data: bytes, dest_dir: Path, stem: str) -> DownloadResult:
     dest_file = dest_dir / f"{stem}.{ext}"
 
     replaced = dest_file.exists()
-    for other in (dest_dir / f"{stem}.{e}" for e in _IMAGE_EXTENSIONS):
-        if other != dest_file and other.exists():
+    for other in _same_slot(dest_dir, stem):
+        if other != dest_file:
             logger.debug("Removing stale poster %s", other)
             other.unlink()
             replaced = True

@@ -73,3 +73,14 @@ class TestWritePoster:
         dest = tmp_path / "Fallout (2024)"
         write_poster(PNG, dest, "poster")
         assert list(dest.glob("*.part")) == []
+
+
+def test_replacing_clears_case_and_padding_variants(tmp_path):
+    from src.downloader import write_poster
+    png = b"\x89PNG\r\n\x1a\n" + b"0" * 16
+    (tmp_path / "Poster.JPG").write_bytes(b"x")
+    (tmp_path / "season1.jpg").write_bytes(b"x")
+    (tmp_path / "Season10.jpg").write_bytes(b"x")
+    write_poster(png, tmp_path, "poster")
+    write_poster(png, tmp_path, "Season01")
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["Season01.png", "Season10.jpg", "poster.png"]

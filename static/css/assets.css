@@ -100,7 +100,7 @@ body.is-home > main.sheet { flex: 1 1 auto; min-height: 0; max-width: none; padd
   outline: none;
 }
 .am .coll-search::placeholder { color: var(--text-dim); }
-.am .coll-search:focus { border-color: var(--accent); }
+.am .coll-search:focus { border-color: var(--focus-border); background: var(--focus-fill); }
 .am .coll-row { padding-left: 26px; font-size: 11.5px; color: var(--text-dim); }
 .am .coll-row.active { color: var(--text); }
 .am .dot {
@@ -132,7 +132,7 @@ body.is-home > main.sheet { flex: 1 1 auto; min-height: 0; max-width: none; padd
   font-size: 12px;
   outline: none;
 }
-.am #search:focus { border-color: var(--accent); }
+.am #search:focus { border-color: var(--focus-border); }
 .am #sort {
   background: var(--bg);
   border: 1px solid var(--border);
@@ -387,7 +387,7 @@ body.is-home > main.sheet { flex: 1 1 auto; min-height: 0; max-width: none; padd
 }
 .am #settings-form input:focus,
 .am #settings-form select:focus,
-.am #folders-filter:focus { border-color: var(--accent); }
+.am #folders-filter:focus { border-color: var(--focus-border); background: var(--focus-fill); }
 .am .field-row { display: flex; align-items: center; gap: 8px; margin: -4px 0 10px; }
 .am button:disabled { opacity: .45; cursor: default; pointer-events: none; }
 .am .origin { font-size: 9.5px; color: var(--text-dim); font-style: normal; opacity: .8; }
@@ -436,22 +436,9 @@ body.is-home > main.sheet { flex: 1 1 auto; min-height: 0; max-width: none; padd
   margin-bottom: 10px;
 }
 .am #folders-banner a { color: var(--accent); cursor: pointer; }
-.am .searchable { cursor: pointer; }
-.am .card.searchable:hover { outline: 2px solid var(--accent, #e9b44c); outline-offset: -2px; }
-.am .card.searchable:hover .thumb::after,
-.am .season-card.searchable:hover .thumb::after {
-  content: "Search posters";
-  position: absolute; inset: auto 0 0 0;
-  padding: 4px 0;
-  background: rgba(0, 0, 0, .72);
-  color: #fff; font-size: 11px; text-align: center;
-}
-.am .season-card.searchable:hover { outline: 2px solid var(--accent, #e9b44c); outline-offset: -2px; }
-.am .coll-thumb.searchable:hover { outline: 2px solid var(--accent, #e9b44c); }
-.am .season-link { cursor: zoom-in; }
+.am .season-link { cursor: pointer; }
 .am .season-link:hover .season-count,
 .am .season-link:hover { text-decoration: underline; }
-.am tr.searchable:hover td { background: rgba(233, 180, 76, .08); }
 
 /* ── Assetory look ─────────────────────────────────────────────────────── */
 .am button, .am .navbtn, .am #search, .am #sort, .am #view-toggle,
@@ -497,7 +484,7 @@ body.is-home > main.sheet { flex: 1 1 auto; min-height: 0; max-width: none; padd
 .am #topbar { min-height: 3rem; padding: 8px 14px; background: var(--archive-ground); }
 .am #search, .am #sort { height: 2rem; background: var(--archive-table); font-size: 13px; }
 .am #search { width: 15rem; }
-.am #search:focus, .am #sort:focus { border-color: var(--signal); }
+.am #search:focus, .am #sort:focus { border-color: var(--focus-border); background: var(--focus-fill); outline: none; }
 .am #view-toggle button { height: calc(2rem - 2px); background: var(--archive-table); }
 .am #view-toggle button.active { background: var(--archive-rule); color: var(--archive-paper); }
 .am button, .am .navbtn { height: 2rem; padding: 0 12px; font-size: 13px; font-weight: 500; }
@@ -521,16 +508,79 @@ body.is-home > main.sheet { flex: 1 1 auto; min-height: 0; max-width: none; padd
 
 .am .notice { text-align: left; }
 
-/* Missing posters open the search. */
-.am .card.searchable:hover { border-color: var(--signal); outline: 1px solid var(--signal); outline-offset: -1px; }
-.am .card.searchable:hover .thumb::after,
-.am .season-card.searchable:hover .thumb::after {
-  background: var(--signal); color: var(--signal-ink); font-weight: 600;
-  font-family: var(--font-sans);
+/* Dropdowns inside the Libraries view (styles in app.css). */
+.am #topbar .dd .dd__btn { height: 2rem; font-size: 13px; }
+.am #topbar .dd { min-width: 11.5rem; }
+.am #settings-form .dd { display: flex; width: 100%; margin-top: 3px; }
+.am #settings-form .dd .dd__btn { height: 2rem; font-size: 12.5px; background: var(--archive-table); }
+
+/* Settings: switch-style toggle. */
+.am .settings-section { border-top: 1px solid var(--border); margin-top: 6px; padding-top: 12px; }
+.am #settings-form label.toggle {
+  display: flex; align-items: flex-start; gap: 10px;
+  color: var(--text); font-size: 12.5px; cursor: pointer; margin-bottom: 8px;
 }
-.am .season-card.searchable:hover { outline: 1px solid var(--signal); outline-offset: 1px; }
-.am .coll-thumb.searchable:hover { outline: 1px solid var(--signal); }
-.am tr.searchable:hover td { background: rgb(233 180 76 / 0.08); }
+.am #settings-form .toggle input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; padding: 0; }
+.am .toggle__track {
+  flex: none; position: relative; width: 30px; height: 17px; margin-top: 1px;
+  border-radius: 9px; background: var(--archive-rule);
+  transition: background-color 120ms ease;
+}
+.am .toggle__thumb {
+  position: absolute; top: 2px; left: 2px; width: 13px; height: 13px;
+  border-radius: 50%; background: var(--archive-paper);
+  transition: transform 120ms ease;
+}
+.am .toggle input:checked + .toggle__track { background: var(--signal); }
+.am .toggle input:checked + .toggle__track .toggle__thumb { transform: translateX(13px); background: var(--signal-ink); }
+.am .toggle input:focus-visible + .toggle__track { outline: 2px solid var(--signal); outline-offset: 2px; }
+.am .toggle__text small { display: block; margin-top: 2px; color: var(--text-dim); font-size: 11px; }
+.am .cache-row { justify-content: space-between; margin: 0; }
+
+/* Every poster opens a search: missing ones to fill, present ones to
+   replace. Hovering shows one button per poster source. */
+.am .searchable { cursor: pointer; }
+.am .card.searchable:hover { border-color: #5d606a; }
+.am .card.is-missing:hover { border-color: var(--signal); }
+.am .src-actions {
+  position: absolute; inset: auto 0 0 0;
+  display: flex; flex-direction: column; gap: 1px;
+  opacity: 0; transition: opacity 120ms ease;
+}
+.am .card:hover .src-actions,
+.am .season-card:hover .src-actions,
+.am .coll-thumb:hover .src-actions,
+.am .card:focus-within .src-actions { opacity: 1; }
+.am .src-btn {
+  height: auto; width: 100%;
+  justify-content: center;
+  padding: 5px 2px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  letter-spacing: -0.01em;
+  border: 0; border-radius: 0;
+  background: rgb(23 24 27 / 0.88);
+  color: var(--archive-paper);
+  font-size: 10.5px; font-weight: 600;
+}
+.am .src-btn:hover { background: var(--archive-ink); color: var(--signal); }
+.am .is-missing .src-btn { background: var(--signal); color: var(--signal-ink); }
+.am .is-missing .src-btn:hover { background: #f0c46a; color: var(--signal-ink); }
+.am .season-card.searchable { cursor: pointer; }
+.am .season-card.is-missing:hover .thumb { border-color: var(--signal); }
+.am #coll-header .coll-thumb { position: relative; }
+.am #coll-header .coll-thumb .src-btn { font-size: 9px; padding: 3px 2px; }
+
+/* Table: a compact search column instead of hover buttons. */
+.am td.t-search { width: 1%; }
+.am td.t-search .src-actions { position: static; opacity: 1; flex-direction: row; gap: 4px; }
+.am td.t-search .src-btn {
+  width: auto; padding: 3px 8px; font-size: 11px; font-weight: 500;
+  border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--archive-table); color: var(--text-dim);
+}
+.am td.t-search .src-btn:hover { color: var(--archive-paper); border-color: #5d606a; }
+.am tr.is-missing td.t-search .src-btn { color: var(--signal); border-color: rgb(233 180 76 / 0.45); }
+.am #items-table tr.searchable:hover td { background: var(--bg-hover); }
 
 /* Phones: the sidebar becomes a scrolling strip of library tabs above the
    toolbar, the toolbar wraps, and posters go three to a row. Collections
@@ -557,7 +607,7 @@ body.is-home > main.sheet { flex: 1 1 auto; min-height: 0; max-width: none; padd
   .am #am-main { min-height: 0; flex: 1; }
   .am #topbar { flex-wrap: wrap; padding: 8px 10px; gap: 6px; }
   .am #search { flex: 1 1 100%; width: auto; }
-  .am #sort { flex: 1 1 auto; }
+  .am #topbar .dd { flex: 1 1 auto; min-width: 0; }
   .am #view-count { display: none; }
   .am .spacer { display: none; }
   .am #content { padding: 10px; }

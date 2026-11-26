@@ -36,6 +36,10 @@
   --archive-paper:  #edebe6;
   --signal:         #e9b44c;
   --signal-ink:     #1a1508;
+  /* Focus on a field is a quiet lift, not a coloured ring: the border
+     brightens a step and the fill lightens slightly. */
+  --focus-border:   #6b6e78;
+  --focus-fill:     #35373d;
   --alarm:          #d2564b;
 
   --grid-min: 9.75rem;
@@ -93,11 +97,15 @@ h1, h2, h3 {
   margin: 0;
 }
 
-:focus-visible {
+/* Keyboard focus ring for buttons and links. Text fields are left out:
+   they match :focus-visible on every click, so the ring sat on the search
+   bar each time it was used. Fields mark focus with --focus-border. */
+:focus-visible:not(input, select, textarea) {
   outline: 2px solid var(--signal);
   outline-offset: 2px;
   border-radius: 2px;
 }
+input:focus-visible, select:focus-visible, textarea:focus-visible { outline: none; }
 
 .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 
@@ -180,7 +188,7 @@ select {
   background: var(--archive-table);
   overflow: hidden;
 }
-.dest:focus-within { border-color: var(--signal); }
+.dest:focus-within { border-color: var(--focus-border); }
 
 .dest__icon {
   display: flex;
@@ -573,6 +581,19 @@ dialog.dialog form { display: grid; gap: 0.75rem; }
 /* Wide enough that "Collections" is not clipped. */
 .masthead .input-group > .select { min-width: 8.25rem; }
 .input-group > .input { flex: 1 1 auto; min-width: 0; border-radius: var(--radius) 0 0 var(--radius); }
+/* The source segment leads the group: a label while there is one source,
+   a picker once there are more. */
+.masthead__source {
+  display: inline-flex; align-items: center; flex: 0 0 auto;
+  padding: 0 0.75rem;
+  border: 1px solid var(--archive-rule); border-right-width: 0;
+  border-radius: var(--radius) 0 0 var(--radius);
+  background: var(--archive-ink);
+  color: var(--archive-label);
+  font-family: var(--font-mono); font-size: 0.6875rem;
+  letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap;
+}
+.input-group > .masthead__source + label + .input { border-radius: 0; }
 .input-group > .select { flex: 0 1 auto; min-width: 0; border-radius: 0; border-left-width: 0; }
 .input-group > .select:first-child { border-radius: var(--radius) 0 0 var(--radius); border-left-width: 1px; }
 .input-group > .btn,
@@ -581,13 +602,18 @@ dialog.dialog form { display: grid; gap: 0.75rem; }
 /* Focus on a text field or select is a quiet border shift, matching .dest —
    not Basecoat's 3px halo plus the global outline. The caret and the border
    still mark focus, so keyboard users lose nothing. */
-.input:focus-visible,
-.select:focus-visible,
+.input:focus, .input:focus-visible,
+.select:focus, .select:focus-visible,
 .input-group > :is(.input, .select):focus-visible {
   outline: none;
   box-shadow: none;
-  border-color: var(--signal);
+  border-color: var(--focus-border);
+  background-color: var(--focus-fill);
 }
+/* Basecoat gives the group its own border and turns it amber (plus a ring)
+   whenever anything inside is focused. The segments draw their own borders,
+   so the group draws none, focused or not. */
+.input-group, .input-group:focus-within { border: 0; box-shadow: none; outline: none; }
 
 @media (max-width: 640px) {
   /* Two full-width rows, search then destination. The wordmark is dropped
@@ -602,6 +628,11 @@ dialog.dialog form { display: grid; gap: 0.75rem; }
   .masthead__search { flex: 1 1 100%; }
   .dest { flex: 1 1 100%; margin-left: 0; }
   .dest__select { max-width: none; flex: 1 1 auto; }
+  .dest .dd { max-width: none; }
+  /* The search field needs the room; with one source its label can go. */
+  span.masthead__source { display: none; }
+  .input-group > span.masthead__source + label + .input { border-radius: var(--radius) 0 0 var(--radius); }
+  .input-group > .dd { min-width: 6.75rem; }
   :root { --grid-min: 8.25rem; }
 }
 
@@ -727,3 +758,86 @@ select:not(:disabled) { cursor: pointer; }
 
 button:disabled, .btn[disabled], .btn-outline[disabled] { cursor: not-allowed; }
 .htmx-request, .htmx-request * { cursor: progress; }
+
+/* ── dropdowns (static/js/dropdown.js) ─────────────────────────────────── */
+/* One look for every select: a button showing the choice, and a themed
+   menu with section headings, right-aligned counts and a check mark. The
+   real <select> stays in the page, hidden, for forms and htmx. */
+.dd { position: relative; display: inline-flex; min-width: 0; }
+.dd__native {
+  position: absolute !important; inset: 0; width: 100% !important; height: 100% !important;
+  opacity: 0; pointer-events: none;
+}
+.dd .dd__btn {
+  display: inline-flex; align-items: center; justify-content: space-between; gap: 0.5rem;
+  width: 100%; min-width: 0; height: var(--control-h);
+  padding: 0 0.625rem 0 0.75rem;
+  border: 1px solid var(--archive-rule); border-radius: var(--radius);
+  background: var(--archive-table); color: var(--archive-paper);
+  font: inherit; font-size: 0.875rem; line-height: 1; text-align: left;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+.dd .dd__btn:hover { background: #393b41; }
+.dd .dd__btn:focus-visible, .dd--open .dd__btn {
+  outline: none; border-color: var(--focus-border); background: var(--focus-fill);
+}
+.dd .dd__btn:disabled { opacity: 0.5; cursor: default; }
+.dd__label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dd__btn--placeholder .dd__label { color: var(--archive-label); }
+.dd__chev { flex: none; color: var(--archive-label); transition: transform 120ms ease; }
+.dd--open .dd__chev { transform: rotate(180deg); }
+
+.dd__menu {
+  position: fixed; z-index: 1000;
+  overflow-y: auto; overscroll-behavior: contain;
+  padding: 4px;
+  border: 1px solid var(--archive-rule); border-radius: calc(var(--radius) + 2px);
+  background: #1f2024;
+  box-shadow: 0 14px 36px rgb(0 0 0 / 0.5), 0 2px 6px rgb(0 0 0 / 0.3);
+  color: var(--archive-paper);
+  font-family: var(--font-sans); font-size: 0.875rem;
+  animation: dd-in 90ms ease-out;
+}
+@keyframes dd-in { from { opacity: 0; transform: translateY(-3px); } }
+.dd__group {
+  padding: 10px 10px 4px;
+  font-family: var(--font-mono); font-size: 0.625rem;
+  letter-spacing: 0.12em; text-transform: uppercase;
+  color: var(--archive-label);
+}
+.dd__group:not(:first-child) { margin-top: 4px; border-top: 1px solid var(--archive-rule); }
+.dd__opt {
+  display: grid; grid-template-columns: 14px 1fr auto; align-items: center; gap: 8px;
+  padding: 7px 10px 7px 8px;
+  border-radius: var(--radius);
+  cursor: pointer; user-select: none;
+}
+.dd__opt.is-active { background: #34363c; }
+.dd__opt[aria-disabled="true"] { opacity: 0.45; cursor: default; }
+.dd__check { visibility: hidden; color: var(--signal); }
+.dd__opt[aria-selected="true"] .dd__check { visibility: visible; }
+.dd__opt[aria-selected="true"] .dd__text { font-weight: 600; }
+.dd__text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dd__meta {
+  font-family: var(--font-mono); font-size: 0.75rem; color: var(--archive-label);
+  font-variant-numeric: tabular-nums;
+}
+@media (prefers-reduced-motion: reduce) { .dd__menu { animation: none; } }
+
+/* In the masthead's input group the dropdown is a middle segment. */
+.input-group > .dd { flex: 0 0 auto; min-width: 8.25rem; }
+.input-group > .dd .dd__btn { border-radius: 0; border-left-width: 0; }
+.input-group > .dd:first-child .dd__btn { border-radius: var(--radius) 0 0 var(--radius); border-left-width: 1px; }
+.input-group > .dd.dd--masthead__source .dd__btn {
+  background: var(--archive-ink); color: var(--archive-label);
+  font-family: var(--font-mono); font-size: 0.6875rem; letter-spacing: 0.08em; text-transform: uppercase;
+}
+
+/* Destination: the box around it draws the border. */
+.dest .dd { flex: 1 1 auto; min-width: 9rem; max-width: 15rem; }
+.dest .dd .dd__btn { height: 100%; border: 0; border-radius: 0; padding-left: 0.25rem; background: transparent; }
+.dest .dd .dd__btn:hover, .dest .dd--open .dd__btn { background: #2b2d32; }
+
+/* Title filters: each field's dropdown sizes to its longest option. */
+.filters__field .dd { min-width: 7.5rem; }

@@ -6,16 +6,18 @@
   <label class="sr-only" for="subfolder">Destination folder</label>
   <span class="dest__icon" aria-hidden="true">{{ icon('folder', 14) }}</span>
   <select class="dest__select" id="subfolder" name="subfolder" autocomplete="off"
-          data-remember="destination">
+          data-remember="destination" data-dropdown data-dd-placeholder="Choose a folder…">
     {% if not subfolders %}
       <option value="">No folders yet</option>
     {% else %}
       <option value="">Choose a folder…</option>
-      {% for f in subfolders %}
-      <option value="{{ f.name }}"
-        {% if f.name == (selected or settings.default_subfolder) %}selected{% endif %}>
-        {{ f.name }}{% if f.title_count %} · {{ f.title_count }}{% endif %}
-      </option>
+      {% for label, group in grouped_folders(subfolders) %}
+      <optgroup label="{{ label }}">
+        {% for f in group %}
+        <option value="{{ f.name }}" data-meta="{{ f.title_count or '' }}"
+          {% if f.name == (selected or settings.default_subfolder) %}selected{% endif %}>{{ f.name }}</option>
+        {% endfor %}
+      </optgroup>
       {% endfor %}
     {% endif %}
   </select>

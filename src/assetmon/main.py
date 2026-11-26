@@ -14,6 +14,7 @@ from fastapi.staticfiles import StaticFiles
 from . import assets as assets_mod
 from . import config
 from .state import STATE
+from . import thumbs as thumbs_mod
 from .thumbs import get_thumb
 from .watcher import AssetWatcher
 
@@ -28,11 +29,25 @@ def _sync_in_thread():
 
 
 FAILED_SYNC_RETRY = 15 * 60
+CLEANUP_INTERVAL = 24 * 3600
+
+
+def _maybe_cleanup(settings):
+    """Daily thumbnail cleanup, when enabled in Settings."""
+    if not settings["thumb_cleanup"] or STATE.syncing:
+        return
+    if time.time() - STATE.last_cleanup < CLEANUP_INTERVAL:
+        return
+    try:
+        STATE.cleanup_thumbs()
+    except Exception as e:  # never let housekeeping stop the sync loop
+        log.warning("Thumbnail cleanup failed: %s", e)
 
 
 def _periodic_sync_loop():
     while not _stop_event.wait(60):
         settings, _ = config.get_settings()
+        _maybe_cleanup(settings)
         if not settings["plex_url"] or not settings["plex_token"]:
             continue
         # After a failed sync, wait 15 minutes rather than retrying every
@@ -130,6 +145,21 @@ def api_sync():
         return JSONResponse({"status": "already syncing"}, status_code=409)
     _sync_in_thread()
     return JSONResponse({"status": "started"}, status_code=202)
+
+
+@app.get("/api/cache")
+def api_cache():
+    files, size = thumbs_mod.cache_stats()
+    st = STATE.status()
+    return {"files": files, "bytes": size,
+            "last_cleanup": st["last_cleanup"], "last_cleanup_result": st["last_cleanup_result"]}
+
+
+@app.post("/api/cache/cleanup")
+def api_cache_cleanup():
+    removed, freed = STATE.cleanup_thumbs()
+    files, size = thumbs_mod.cache_stats()
+    return {"removed": removed, "freed": freed, "files": files, "bytes": size}
 
 
 @app.post("/api/rescan")

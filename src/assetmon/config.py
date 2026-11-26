@@ -24,6 +24,8 @@ DEFAULTS = {
     # otherwise a non-empty list of top-level folder names under assets_dir.
     "asset_folders": None,
     "sync_interval_minutes": 360,
+    # Delete cached thumbnails whose poster was replaced or removed, once a day.
+    "thumb_cleanup": True,
 }
 
 ENV_MAP = {
@@ -34,6 +36,7 @@ ENV_MAP = {
     "assets_dir": "ASSETS_DIR",
     "asset_folders": "ASSET_FOLDERS",  # comma-separated
     "sync_interval_minutes": "SYNC_INTERVAL_MINUTES",
+    "thumb_cleanup": "THUMB_CLEANUP",
 }
 
 SECRET_KEYS = {"plex_token", "tmdb_api_key"}
@@ -53,6 +56,10 @@ def _coerce(key, value):
         return value if value in ("plex", "tmdb") else DEFAULTS[key]
     if key == "asset_folders":
         return _coerce_folders(value)
+    if key == "thumb_cleanup":
+        if isinstance(value, bool):
+            return value
+        return str(value).strip().lower() not in ("0", "false", "no", "off")
     return str(value).strip()
 
 
