@@ -23,6 +23,7 @@ updates on its own a moment later.
 ## Contents
 
 - [Libraries](#libraries)
+- [Activity](#activity)
 - [Filling or replacing a poster](#filling-or-replacing-a-poster)
 - [Poster search](#poster-search)
 - [Cleanup](#cleanup)
@@ -72,6 +73,22 @@ updates on its own a moment later.
   <img src="docs/screenshots/seasons.jpg" alt="Season posters of a show, one missing" width="445">
   <img src="docs/screenshots/table.jpg" alt="Table view" width="445">
 </p>
+
+## Activity
+
+**Activity** (in the sidebar, under Housekeeping) lists everything Assetory
+did, newest first, grouped by day, with the exact folders and files each
+action touched:
+- posters saved or replaced, with their paths;
+- asset folders created, whether by **Create now** or automatically after a sync;
+- Cleanup moves, merges, restores and permanent deletes, and the daily trash purge;
+- Plex syncs and failed syncs;
+- thumbnail cleanups.
+
+You can filter by type, or by any folder name using the filter box. A badge
+on Activity counts entries added since you last opened it, including actions
+that ran in the background. The log is kept in
+`/config/asset-monitor/activity.jsonl` (the last 3,000 entries).
 
 ## Filling or replacing a poster
 

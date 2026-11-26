@@ -16,6 +16,7 @@ from fastapi import APIRouter, Form, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from src import target as target_mod
+from src.assetmon import activity
 from src.cache import BytesCache, TTLCache
 from src.downloader import DownloadError, download_poster
 from src.http_utils import download_headers
@@ -224,6 +225,8 @@ async def download(
         return toast(request, "error", "Download failed", str(exc), status=502)
 
     verb = "Replaced" if result.replaced else "Saved"
+    activity.record("poster", f"{verb} {result.path.name} from ThePosterDB",
+                    [f"{subfolder}/{resolved}/{result.path.name}"], trigger=f"poster {poster_id}")
     size = f"{result.bytes_written / 1_048_576:.1f} MB"
     return toast(
         request, "success", f"{verb} {stem}.{result.path.suffix.lstrip('.')}",
@@ -295,14 +298,14 @@ async def download_set(
             return target_folder
         return build_folder_name(folder_format_for(poster.year), poster.title, poster.year)
 
-    saved, failed = 0, []
+    saved, failed, saved_paths = 0, [], []
     for poster in wanted:
         resolved = folder_for(poster)
         if not resolved:
             failed.append(poster.display)
             continue
         try:
-            await download_poster(
+            res = await download_poster(
                 request.app.state.http,
                 url=poster.download_url,
                 asset_root=settings.asset_folder,
@@ -311,6 +314,8 @@ async def download_set(
                 stem=poster_stem(poster.season),
             )
             saved += 1
+            saved_paths.append(f"{subfolder}/{resolved}/{res.path.name}"
+                               + (" (replaced)" if res.replaced else ""))
         except DownloadError as exc:
             logger.warning("Set %s: poster %s failed: %s", set_id, poster.poster_id, exc)
             failed.append(poster.display)
@@ -319,6 +324,12 @@ async def download_set(
     # destination rather than implying one folder took everything.
     where = f"{subfolder}/{folder_for(wanted[0])}" if single_title else subfolder
     suffix = ", cover skipped" if skipping else ""
+    if saved:
+        activity.record("poster", f"Saved {saved} poster{'s' if saved != 1 else ''} from a ThePosterDB set{suffix}",
+                        saved_paths, trigger=f"set {set_id}")
+    if failed:
+        activity.record("poster", f"{len(failed)} poster{'s' if len(failed) != 1 else ''} from a set failed to save",
+                        failed, trigger=f"set {set_id}", level="error")
 
     if failed and not saved:
         return toast(request, "error", "Set failed",

@@ -332,11 +332,11 @@ def delete_forever(items):
 
 
 def purge_expired():
-    """Remove trash batches older than the retention. Returns batches removed."""
+    """Remove trash batches older than the retention. Returns their names."""
     if not os.path.isdir(TRASH_DIR):
         return 0
     cutoff = time.time() - RETENTION_DAYS * 86400
-    removed = 0
+    removed = []
     for b in os.scandir(TRASH_DIR):
         if not b.is_dir():
             continue
@@ -346,9 +346,9 @@ def purge_expired():
             when = b.stat().st_mtime
         if when < cutoff:
             shutil.rmtree(b.path, ignore_errors=True)
-            removed += 1
+            removed.append(b.name)
     if removed:
-        log.info("Purged %d trash batches older than %d days", removed, RETENTION_DAYS)
+        log.info("Purged %d trash batches older than %d days", len(removed), RETENTION_DAYS)
     return removed
 
 

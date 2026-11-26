@@ -81,7 +81,7 @@ def test_purge_expired(tree, monkeypatch):
     _, trash, _, _ = tree
     (trash / "2020-01-01_000000" / "Movies" / "Old").mkdir(parents=True)
     (trash / "2999-01-01_000000" / "Movies" / "New").mkdir(parents=True)
-    assert cleanup.purge_expired() == 1
+    assert cleanup.purge_expired() == ["2020-01-01_000000"]
     assert os.listdir(trash) == ["2999-01-01_000000"]
 
 

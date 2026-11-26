@@ -20,7 +20,12 @@ const state = {
   cleanupReasons: new Set(["misplaced", "empty", "not-in-plex", "unmatched"]),
   cleanupNote: null,       // {text, undo: [items]} after an action
   cleanupSeeded: false,    // empty folders ticked on first load
+  activity: null,          // last /api/activity payload
+  activityKind: "",        // filter: "" = everything
+  activityNew: 0,          // entries since the Activity page was last opened
+  activityLatest: null,
 };
+const ACTIVITY_SEEN_KEY = "am-activity-seen";
 {
   const qView = new URLSearchParams(location.search).get("view");
   if (qView === "grid" || qView === "table") state.viewMode = qView;
@@ -222,7 +227,27 @@ function renderSidebar() {
     row.append(count);
   }
   row.addEventListener("click", () => selectView(CLEANUP_VIEW));
-  tools.append(head, row);
+
+  const arow = document.createElement("div");
+  arow.className = "lib-row tool-row" + (state.view?.kind === "activity" ? " active" : "");
+  const achev = document.createElement("span");
+  achev.className = "chev";
+  const aicon = document.createElement("span");
+  aicon.className = "lib-icon";
+  aicon.textContent = "≡";
+  const aname = document.createElement("span");
+  aname.className = "lib-name";
+  aname.textContent = "Activity";
+  arow.append(achev, aicon, aname);
+  if (state.activityNew && state.view?.kind !== "activity") {
+    const badge = document.createElement("span");
+    badge.className = "count badge-new";
+    badge.textContent = state.activityNew > 99 ? "99+" : state.activityNew;
+    badge.title = `${state.activityNew} new since you last looked`;
+    arow.append(badge);
+  }
+  arow.addEventListener("click", () => selectView(ACTIVITY_VIEW));
+  tools.append(head, row, arow);
   nav.append(tools);
 }
 
@@ -299,14 +324,18 @@ function barClass(present, total) {
 
 function renderItems() {
   const cleaning = state.view?.kind === "cleanup";
-  $("#app").classList.toggle("is-cleanup", cleaning);
+  const logging = state.view?.kind === "activity";
+  $("#app").classList.toggle("is-cleanup", cleaning || logging);
   $("#cleanup-view").hidden = !cleaning;
-  if (cleaning) {
+  $("#activity-view").hidden = !logging;
+  if (cleaning || logging) {
     grid.hidden = true;
     $("#table-wrap").hidden = true;
     $("#coll-header").hidden = true;
+    $("#show-toggle").hidden = true;
     emptyEl.hidden = true;
-    renderCleanup();
+    if (cleaning) renderCleanup();
+    else renderActivity();
     return;
   }
   const items = visibleItems();
@@ -976,6 +1005,130 @@ async function deleteForever() {
   await loadCleanup();
 }
 
+/* ---------------- activity ---------------- */
+
+/* What Assetory did and to which folders: posters saved, folders created,
+   cleanup, syncs, thumbnail cleanup. */
+const ACTIVITY_KINDS = {
+  poster: "Posters",
+  folders: "Folders",
+  cleanup: "Cleanup",
+  sync: "Sync",
+  thumbnails: "Thumbnails",
+};
+
+async function refreshActivityBadge(latest) {
+  if (latest === undefined) {
+    try { latest = (await api("api/activity?limit=1")).latest; } catch { return; }
+  }
+  if (latest === state.activityLatest && state.activityNew !== null) return;
+  state.activityLatest = latest;
+  if (state.view?.kind === "activity") {
+    if (latest) localStorage.setItem(ACTIVITY_SEEN_KEY, latest);
+    state.activityNew = 0;
+    renderSidebar();
+    return;
+  }
+  const seen = localStorage.getItem(ACTIVITY_SEEN_KEY) || "";
+  if (!latest || latest <= seen) {
+    state.activityNew = 0;
+  } else {
+    try {
+      const r = await api(`api/activity?limit=200&since=${encodeURIComponent(seen)}`);
+      state.activityNew = r.entries.length;
+    } catch { return; }
+  }
+  renderSidebar();
+}
+
+async function loadActivity() {
+  try {
+    state.activity = await api("api/activity?limit=500");
+  } catch {
+    state.activity = { entries: [] };
+  }
+  if (state.activity.latest) localStorage.setItem(ACTIVITY_SEEN_KEY, state.activity.latest);
+  state.activityLatest = state.activity.latest;
+  state.activityNew = 0;
+  renderSidebar();
+  renderItems();
+}
+
+function renderActivity() {
+  const view = $("#activity-view");
+  view.textContent = "";
+  const a = state.activity;
+  const head = el("div", "cl-head");
+  const titles = el("div");
+  const h = el("h2", "cl-title", "Activity");
+  h.id = "activity-title";
+  titles.append(h, el("p", "cl-sub",
+    "Everything Assetory changed in the asset folder or ran on its own, newest first."));
+  head.append(titles);
+  view.append(head);
+  if (!a) {
+    view.append(el("p", "notice", "Loading…"));
+    return;
+  }
+  const q = state.search.trim().toLowerCase();
+  const bar = el("div", "cl-bar");
+  const chips = el("div", "cl-chips");
+  for (const [kind, label] of [["", "All"], ...Object.entries(ACTIVITY_KINDS)]) {
+    const n = kind ? a.entries.filter((e) => e.kind === kind).length : a.entries.length;
+    const chip = el("button", "cl-chip" + (state.activityKind === kind ? " on" : ""));
+    chip.type = "button";
+    chip.setAttribute("aria-pressed", state.activityKind === kind);
+    chip.append(document.createTextNode(label), el("span", "count", String(n)));
+    chip.addEventListener("click", () => { state.activityKind = kind; renderActivity(); });
+    chips.append(chip);
+  }
+  bar.append(chips);
+  view.append(bar);
+
+  const entries = a.entries.filter((e) =>
+    (!state.activityKind || e.kind === state.activityKind) &&
+    (!q || e.summary.toLowerCase().includes(q) || e.items.some((i) => i.toLowerCase().includes(q))));
+  if (!entries.length) {
+    view.append(el("p", "notice", a.entries.length ? "Nothing matches the filter." : "Nothing has happened yet."));
+    return;
+  }
+  let day = null, group = null;
+  for (const e of entries) {
+    const when = new Date(e.ts);
+    const d = when.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
+    if (d !== day) {
+      day = d;
+      group = el("div", "cl-group");
+      group.append(el("div", "cl-group-head act-day", d));
+      view.append(group);
+    }
+    group.append(activityRow(e, when));
+  }
+}
+
+function activityRow(e, when) {
+  const row = el("div", "act-row" + (e.level === "error" ? " is-error" : ""));
+  row.append(el("span", "act-time", when.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })),
+    el("span", `act-kind k-${e.kind}`, ACTIVITY_KINDS[e.kind] || e.kind));
+  const body = el("div", "act-body");
+  const line = el("div", "act-summary", e.summary);
+  if (e.trigger) line.append(el("span", "act-trigger", e.trigger));
+  body.append(line);
+  if (e.count === 1) {
+    body.append(el("div", "act-item", e.items[0]));
+  } else if (e.count > 1) {
+    const det = el("details", "act-items");
+    det.append(el("summary", "", `Show all ${e.count.toLocaleString()}`));
+    const list = el("ul");
+    for (const i of e.items) list.append(el("li", "", i));
+    if (e.count > e.items.length) list.append(el("li", "act-more", `… and ${e.count - e.items.length} more`));
+    det.append(list);
+    body.append(det);
+  }
+  row.append(body);
+  return row;
+}
+
 /* ---------------- view / data loading ---------------- */
 
 async function selectView(view) {
@@ -989,10 +1142,12 @@ async function selectView(view) {
 }
 
 const CLEANUP_VIEW = { kind: "cleanup", id: "all", title: "Cleanup" };
+const ACTIVITY_VIEW = { kind: "activity", id: "all", title: "Activity" };
 
 function viewFromHash() {
   const hash = location.hash || localStorage.getItem("am-last-view") || "";
   if (hash === "#/cleanup/all") return CLEANUP_VIEW;
+  if (hash === "#/activity/all") return ACTIVITY_VIEW;
   const m = hash.match(/^#\/(library|collection)\/([^/]+)$/);
   if (!m) return null;
   const id = decodeURIComponent(m[2]);
@@ -1011,6 +1166,10 @@ async function loadItems() {
   if (!state.view) return;
   if (state.view.kind === "cleanup") {
     await loadCleanup();
+    return;
+  }
+  if (state.view.kind === "activity") {
+    await loadActivity();
     return;
   }
   const path = state.view.kind === "library"
@@ -1032,7 +1191,7 @@ async function loadSidebar() {
   }
   // Drop a view that is no longer listed (e.g. its asset folder was deselected).
   if (state.view) {
-    const stillThere = state.view.kind === "cleanup" ? true
+    const stillThere = (state.view.kind === "cleanup" || state.view.kind === "activity") ? true
       : state.view.kind === "library"
       ? state.libraries.some((l) => l.id === state.view.id)
       : state.libraries.some((l) => l.collections.some((c) => c.id === state.view.id));
@@ -1044,8 +1203,9 @@ async function loadSidebar() {
     }
   }
   // Cleanup does not depend on any library being listed.
-  if (!state.view && viewFromHash()?.kind === "cleanup") {
-    selectView(CLEANUP_VIEW);
+  const housekeeping = !state.view && viewFromHash();
+  if (housekeeping && (housekeeping.kind === "cleanup" || housekeeping.kind === "activity")) {
+    selectView(housekeeping);
   } else if (!state.libraries.length) {
     if (state.status?.library_count > 0) {
       showNotice('No Plex libraries match the selected asset folders. <a id="open-folders-link">Choose folders…</a>');
@@ -1093,6 +1253,10 @@ async function pollStatus() {
     ? `Last sync failed: ${st.last_sync_error}` : "Last Plex sync";
   $("#last-sync").style.color = st.last_sync_error ? "var(--red)" : "";
 
+  if (st.activity_latest !== state.activityLatest) {
+    refreshActivityBadge(st.activity_latest);
+    if (state.view?.kind === "activity") loadActivity();
+  }
   if (st.data_version !== state.dataVersion) {
     state.dataVersion = st.data_version;
     if (!firstStatus) {
@@ -1140,11 +1304,23 @@ function formatBytes(n) {
 }
 
 /* Settings status rows: a main line and a smaller detail line. */
-function setStatus(id, main, sub, ok) {
+function setStatus(id, main, sub, ok, link) {
   const box = $(id);
   box.querySelector(".status__main").textContent = main || "";
-  box.querySelector(".status__sub").textContent = sub || "";
+  const subEl = box.querySelector(".status__sub");
+  subEl.textContent = sub || "";
+  if (link) {
+    const a = el("a", "status__link", link.text);
+    a.href = "#/activity/all";
+    a.addEventListener("click", (e) => { e.preventDefault(); link.onClick(); });
+    subEl.append(sub ? document.createTextNode(" · ") : "", a);
+  }
   box.classList.toggle("is-ok", Boolean(ok));
+}
+
+function openActivityFromSettings() {
+  closeSettings();
+  selectView(ACTIVITY_VIEW);
 }
 
 const shortDate = (iso) => new Date(iso).toLocaleString(undefined,
@@ -1161,7 +1337,7 @@ async function refreshCacheSummary(note) {
   }
 }
 
-async function refreshMissingFolders(note) {
+async function refreshMissingFolders(note, link) {
   const btn = $("#folders-create-btn");
   try {
     const m = await api("api/folders/missing");
@@ -1171,13 +1347,13 @@ async function refreshMissingFolders(note) {
       if (m.by_kind?.collection) parts.push(`${m.by_kind.collection} collection${m.by_kind.collection === 1 ? "" : "s"}`);
       setStatus("#folders-missing-summary",
         `${parts.join(" and ") || m.count} without a folder`,
-        note || `e.g. ${m.sample[0]}`);
+        note || `e.g. ${m.sample[0]}`, false, link);
       btn.disabled = false;
       btn.title = "Create an empty folder for each of them now";
     } else {
       // Nothing to create: say so, so the greyed-out button makes sense.
       setStatus("#folders-missing-summary", "Every title and collection has a folder",
-        note || "Create now becomes available when one is missing.", true);
+        note || "Create now becomes available when one is missing.", true, link);
       btn.disabled = true;
       btn.title = "Nothing to create: every Plex title and collection has an asset folder";
     }
@@ -1191,7 +1367,12 @@ async function createFoldersNow() {
   btn.disabled = true;
   try {
     const r = await api("api/folders/create", { method: "POST" });
-    await refreshMissingFolders(`Created ${r.created} folder${r.created === 1 ? "" : "s"}.`);
+    // Name what was made, not just how many.
+    const shown = r.folders.slice(0, 2).join(", ");
+    const more = r.folders.length > 2 ? ` and ${r.folders.length - 2} more` : "";
+    await refreshMissingFolders(
+      r.created ? `Created ${shown}${more}` : "Nothing needed creating",
+      r.created ? { text: "View in Activity", onClick: openActivityFromSettings } : null);
   } catch {
     setStatus("#folders-missing-summary", "Creating folders failed.", "");
     btn.disabled = false;
@@ -1206,6 +1387,11 @@ async function cleanCacheNow() {
     await refreshCacheSummary(r.removed
       ? `Removed ${r.removed.toLocaleString()} (${formatBytes(r.freed)}) just now`
       : "Nothing to remove just now");
+    if (r.removed) {
+      setStatus("#cache-summary", $("#cache-summary .status__main").textContent,
+        $("#cache-summary .status__sub").textContent, false,
+        { text: "View in Activity", onClick: openActivityFromSettings });
+    }
   } catch {
     setStatus("#cache-summary", "Cleanup failed.", "");
   } finally {

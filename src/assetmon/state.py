@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 from urllib.parse import quote
 
 from . import __version__
+from . import activity
 from . import assets as assets_mod
 from . import plex as plex_mod
 from . import tmdb as tmdb_mod
@@ -104,10 +105,15 @@ class AppState:
                 self.last_sync_error = None
             self._persist()
             self.rescan_assets()
+            activity.record(
+                "sync",
+                f"Synced with Plex: {len(snapshot['libraries'])} libraries, "
+                f"{len(snapshot['items']):,} titles, {len(snapshot['collections']):,} collections")
             if get_settings()[0]["create_asset_folders"]:
-                self.create_missing_folders()
+                self.create_missing_folders(trigger="after sync")
         except Exception as e:
             log.error("Sync failed: %s", e)
+            activity.record("sync", f"Plex sync failed: {e}", level="error")
             with self._lock:
                 self.last_sync_error = str(e)
         finally:
@@ -201,26 +207,37 @@ class AppState:
                     consider(lib, [coll["title"]], coll["title"], "collection")
         return sorted(out, key=lambda x: (x[0].lower(), x[2] != "title", x[1].lower()))
 
-    def create_missing_folders(self):
-        """Create the folders missing_folders() lists. Returns how many."""
+    def create_missing_folders(self, trigger=""):
+        """Create the folders missing_folders() lists.
+
+        Returns the created folders as "library/folder" strings, and records
+        them in the activity log.
+        """
         settings, _ = get_settings()
         base = settings["assets_dir"]
-        created = 0
-        for lib, folder, _kind in self.missing_folders():
+        created, failed = [], []
+        for lib, folder, kind in self.missing_folders():
             path = os.path.join(base, lib, folder)
             if not os.path.isdir(os.path.join(base, lib)):
                 continue
             try:
                 os.mkdir(path)
-                created += 1
+                created.append(f"{lib}/{folder}" + (" (collection)" if kind == "collection" else ""))
             except FileExistsError:
                 pass
             except OSError as e:
+                failed.append(f"{lib}/{folder}: {e}")
                 log.warning("Could not create asset folder %s: %s", path, e)
         if created:
-            log.info("Created %d empty asset folders for titles and collections without one", created)
+            log.info("Created %d empty asset folders for titles and collections without one", len(created))
+            activity.record("folders",
+                            f"Created {len(created)} empty asset folder{'s' if len(created) != 1 else ''}",
+                            created, trigger=trigger)
             self.rescan_assets()
-        return created
+        if failed:
+            activity.record("folders", f"Could not create {len(failed)} asset folders", failed,
+                            trigger=trigger, level="error")
+        return [c.removesuffix(" (collection)") for c in created]
 
     def plex_folder_names(self):
         """{asset library dir: set(folder)} named exactly like a Plex media
@@ -276,10 +293,15 @@ class AppState:
                     rels.extend(entry.get("seasons", {}).values())
             return rels
 
-    def cleanup_thumbs(self):
+    def cleanup_thumbs(self, trigger=""):
         from . import thumbs
         settings, _ = get_settings()
         removed, freed = thumbs.cleanup(settings["assets_dir"], self.poster_paths())
+        if removed or trigger == "Clean now":
+            activity.record("thumbnails",
+                            f"Removed {removed:,} stale thumbnails ({freed / 1_048_576:.1f} MB)"
+                            if removed else "Thumbnail cache checked: nothing stale",
+                            trigger=trigger)
         with self._lock:
             self.last_cleanup = time.time()
             self.last_cleanup_result = {"removed": removed, "freed": freed}
@@ -303,6 +325,7 @@ class AppState:
                 "last_cleanup": (datetime.fromtimestamp(self.last_cleanup, timezone.utc)
                                  .isoformat(timespec="seconds") if self.last_cleanup else None),
                 "last_cleanup_result": self.last_cleanup_result,
+                "activity_latest": activity.latest_ts(),
             }
 
     def _item_match_keys(self, library_id):
