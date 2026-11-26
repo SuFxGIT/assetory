@@ -127,6 +127,59 @@ class AppState:
                 applied += 1
         log.info("TMDb seasons applied to %d/%d shows", applied, len(shows))
 
+    def used_folders(self):
+        """{asset library dir: set(folder)} that a Plex title or collection
+        matches, the same way the Libraries view finds their posters."""
+        used = {}
+        with self._lock:
+            if not self.snapshot:
+                return used
+            libs = {l["id"]: l for l in self.snapshot["libraries"]}
+
+            def mark(lib, candidates):
+                idx, sanitized, found = self._lib_assets(lib)
+                if not found:
+                    return
+                entry = assets_mod.find_entry(idx, sanitized, candidates)
+                if entry:
+                    used.setdefault(self._lib_key(lib), set()).add(entry["folder"])
+
+            for item in self.snapshot["items"].values():
+                lib = libs.get(item["library_id"])
+                if lib:
+                    # Every folder a title could use counts, not only the best
+                    # match: Kometa may read any of them.
+                    for cand in self._candidates(item):
+                        mark(lib, [cand])
+            for coll in self.snapshot["collections"].values():
+                lib = libs.get(coll["library_id"])
+                if lib:
+                    mark(lib, [coll["title"]])
+        return used
+
+    def plex_folder_names(self):
+        """{asset library dir: set(folder)} named exactly like a Plex media
+        folder — the names Kometa looks for."""
+        names = {}
+        with self._lock:
+            if not self.snapshot:
+                return names
+            libs = {l["id"]: l for l in self.snapshot["libraries"]}
+            for item in self.snapshot["items"].values():
+                lib = libs.get(item["library_id"])
+                if not lib:
+                    continue
+                self._lib_assets(lib)
+                key = self._lib_key(lib)
+                if key:
+                    names.setdefault(key, set()).update(
+                        assets_mod.nfc(f) for f in item.get("folders", []))
+        return names
+
+    def asset_index_snapshot(self):
+        with self._lock:
+            return dict(self.asset_index)
+
     def poster_paths(self):
         """Every poster and season-poster path in the current asset index."""
         with self._lock:

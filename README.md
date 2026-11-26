@@ -25,6 +25,7 @@ updates on its own a moment later.
 - [Libraries](#libraries)
 - [Filling or replacing a poster](#filling-or-replacing-a-poster)
 - [Poster search](#poster-search)
+- [Cleanup](#cleanup)
 - [Output layout](#output-layout)
 - [Running it](#running-it)
 - [Configuration](#configuration)
@@ -121,6 +122,32 @@ go three to a row. Collections are only in the wider layout.
 
 <br clear="right">
 
+## Cleanup
+
+Kometa only reads the asset folder. It never removes anything from it, so
+folders for titles that have left Plex, and empty folders, pile up.
+**Cleanup** (in the sidebar, under Housekeeping) lists the asset folders that
+nothing uses, grouped by library, for you to review:
+
+<img src="docs/screenshots/cleanup.jpg" alt="Cleanup review: misplaced, empty and unmatched folders with checkboxes" width="900">
+
+| | What it is | What Clean up does | Ticked by default |
+|---|---|---|---|
+| **Misplaced** | An empty folder named after Plex's media folder (the one Kometa reads), while a sibling with the same title holds the posters, e.g. `Ajin (2016)` empty next to `Ajin` | Moves the posters into the Plex folder and removes the emptied sibling | yes |
+| **Empty** | A title folder with nothing in it, in any top-level folder | Moves it to the trash | yes |
+| **Not in Plex** | Has posters, has a year, but no Plex title matches it | Moves it to the trash | no |
+| **Unmatched** | Has posters but no year. Often Kometa collection art for a collection Plex doesn't have yet | Moves it to the trash | no |
+
+Nothing is deleted outright. Folders move to the trash at
+`/trash/<date_time>/<library>/<folder>` and can be restored from the
+**Trash** tab, or straight away with **Undo**. Each batch is removed for
+good after 30 days (`TRASH_DAYS`). The trash must be **outside** the asset
+folder, because Kometa searches several levels deep (`asset_depth`) and
+would still read posters inside it.
+
+The **Cleanup Assets** Unraid user script uses the same trash and the same
+layout, so anything it moves shows up in the Trash tab too.
+
 ## Output layout
 
 Posters are written the way Kometa's `asset_folders` reads them. A show's
@@ -171,6 +198,7 @@ Then open `http://<host>:8688`.
 |---|---|
 | `/asset_folder` | The Kometa asset folder. Its top-level folders (`Movies`, `TV Shows`, …) are the libraries and the save destinations. Must be writable. |
 | `/config` | `config.yml` (optional), plus `asset-monitor/`, which holds the Libraries settings (including the Plex token), the last Plex snapshot and a thumbnail cache. |
+| `/trash` | Where Cleanup moves unused folders. Must be outside the asset folder. Without it, Cleanup can review but not move anything. |
 
 Run it as `99:100` (`nobody:users`) on Unraid, so saved posters aren't owned by root.
 
@@ -210,6 +238,8 @@ takes priority over them.
 | `SYNC_INTERVAL_MINUTES` | `360` | Plex sync interval. A failed sync is retried after 15 minutes |
 | `ASSET_FOLDERS` | | Comma-separated top-level folders to scan. If unset, it scans all of them and the app asks you to choose |
 | `THUMB_CLEANUP` | `true` | Daily cleanup of stale cached thumbnails (also a toggle in Settings) |
+| `TRASH_DIR` | `/trash` | Cleanup's trash folder |
+| `TRASH_DAYS` | `30` | How long trashed folders are kept |
 | `PORT` | `8080` | Container-side port |
 | `LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING` or `ERROR` |
 

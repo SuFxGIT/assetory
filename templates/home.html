@@ -55,8 +55,20 @@
       <div id="empty" class="notice" hidden></div>
       <div id="grid"></div>
       <div id="table-wrap" hidden></div>
+      <section id="cleanup-view" hidden aria-labelledby="cleanup-title"></section>
     </div>
   </div>
+
+<div id="confirm-overlay" hidden>
+  <div id="confirm-modal" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title">
+    <h2 id="confirm-title"></h2>
+    <p id="confirm-text" class="modal-sub"></p>
+    <div class="modal-actions">
+      <button type="button" id="confirm-cancel">Cancel</button>
+      <button type="button" id="confirm-ok">OK</button>
+    </div>
+  </div>
+</div>
 
 <div id="season-overlay" hidden>
   <div id="season-modal">

@@ -1,7 +1,9 @@
 """Asset Monitor — FastAPI application."""
 
+import asyncio
 import logging
 import os
+from urllib.parse import quote
 import threading
 import time
 from datetime import datetime, timezone
@@ -12,6 +14,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import assets as assets_mod
+from . import cleanup as cleanup_mod
 from . import config
 from .state import STATE
 from . import thumbs as thumbs_mod
@@ -44,10 +47,26 @@ def _maybe_cleanup(settings):
         log.warning("Thumbnail cleanup failed: %s", e)
 
 
+_last_purge = 0.0
+
+
+def _maybe_purge_trash():
+    """Daily: drop trash batches past their retention."""
+    global _last_purge
+    if time.time() - _last_purge < CLEANUP_INTERVAL:
+        return
+    _last_purge = time.time()
+    try:
+        cleanup_mod.purge_expired()
+    except Exception as e:
+        log.warning("Trash purge failed: %s", e)
+
+
 def _periodic_sync_loop():
     while not _stop_event.wait(60):
         settings, _ = config.get_settings()
         _maybe_cleanup(settings)
+        _maybe_purge_trash()
         if not settings["plex_url"] or not settings["plex_token"]:
             continue
         # After a failed sync, wait 15 minutes rather than retrying every
@@ -160,6 +179,94 @@ def api_cache_cleanup():
     removed, freed = STATE.cleanup_thumbs()
     files, size = thumbs_mod.cache_stats()
     return {"removed": removed, "freed": freed, "files": files, "bytes": size}
+
+
+def _candidates(fresh=False):
+    # The review list must match the disk, not whatever the watcher last saw
+    # (a library folder deleted and recreated can leave the index stale).
+    if fresh:
+        STATE.rescan_assets()
+    settings, _ = config.get_settings()
+    return cleanup_mod.find_candidates(settings["assets_dir"], STATE.asset_index_snapshot(),
+                                       STATE.used_folders(), STATE.plex_folder_names())
+
+
+@app.get("/api/cleanup")
+def api_cleanup():
+    """Folders nothing uses, for the Cleanup review screen."""
+    items = _candidates(fresh=True)
+    for it in items:
+        it["thumb"] = f"/assets/api/thumb?rel={quote(it['poster'])}" if it["poster"] else None
+    counts = {}
+    for it in items:
+        counts[it["reason"]] = counts.get(it["reason"], 0) + 1
+    return {"items": items, "counts": counts, "synced": STATE.snapshot is not None,
+            "trash": {"available": cleanup_mod.trash_available(), "path": cleanup_mod.TRASH_DIR,
+                      "retention_days": cleanup_mod.RETENTION_DAYS}}
+
+
+async def _json_items(request):
+    try:
+        body = await request.json()
+        items = body.get("items") if isinstance(body, dict) else None
+        if not isinstance(items, list):
+            raise ValueError
+        return [i for i in items if isinstance(i, dict)]
+    except ValueError:
+        return None
+
+
+@app.post("/api/cleanup/trash")
+async def api_cleanup_trash(request: Request):
+    items = await _json_items(request)
+    if items is None:
+        return JSONResponse({"error": "expected {items: [{lib, folder}]}"}, status_code=400)
+    settings, _ = config.get_settings()
+    try:
+        moved, failed = await asyncio.to_thread(
+            lambda: cleanup_mod.move_to_trash(settings["assets_dir"], items, _candidates()))
+    except cleanup_mod.CleanupError as e:
+        return JSONResponse({"error": str(e)}, status_code=409)
+    threading.Thread(target=STATE.rescan_assets, daemon=True).start()
+    return {"moved": moved, "failed": failed}
+
+
+@app.post("/api/cleanup/merge")
+async def api_cleanup_merge(request: Request):
+    items = await _json_items(request)
+    if items is None:
+        return JSONResponse({"error": "expected {items: [{lib, folder}]}"}, status_code=400)
+    settings, _ = config.get_settings()
+    merged, failed = await asyncio.to_thread(
+        lambda: cleanup_mod.merge(settings["assets_dir"], items, _candidates()))
+    threading.Thread(target=STATE.rescan_assets, daemon=True).start()
+    return {"merged": merged, "failed": failed}
+
+
+@app.get("/api/trash")
+def api_trash():
+    return {"items": cleanup_mod.list_trash(), "available": cleanup_mod.trash_available(),
+            "retention_days": cleanup_mod.RETENTION_DAYS}
+
+
+@app.post("/api/trash/restore")
+async def api_trash_restore(request: Request):
+    items = await _json_items(request)
+    if items is None:
+        return JSONResponse({"error": "expected {items: [{batch, lib, folder}]}"}, status_code=400)
+    settings, _ = config.get_settings()
+    restored, failed = await asyncio.to_thread(cleanup_mod.restore, settings["assets_dir"], items)
+    threading.Thread(target=STATE.rescan_assets, daemon=True).start()
+    return {"restored": restored, "failed": failed}
+
+
+@app.post("/api/trash/delete")
+async def api_trash_delete(request: Request):
+    items = await _json_items(request)
+    if items is None:
+        return JSONResponse({"error": "expected {items: [{batch, lib, folder}]}"}, status_code=400)
+    removed = await asyncio.to_thread(cleanup_mod.delete_forever, items)
+    return {"removed": removed}
 
 
 @app.post("/api/rescan")
