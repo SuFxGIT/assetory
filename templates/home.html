@@ -7,7 +7,12 @@
 <div class="am" id="app">
   <aside id="sidebar">
     <div class="side-head">Libraries <span id="app-version"></span></div>
-    <nav id="libs"></nav>
+    <nav id="libs" aria-busy="true">
+      {# Placeholder rows until the library list loads (replaced by app.js). #}
+      {% for w in [64, 52, 70, 58, 74, 46] %}
+      <div class="sk-side-row" aria-hidden="true"><span class="sk sk-line" style="width:{{ w }}%"></span><span class="sk sk-line" style="width:1.75rem"></span></div>
+      {% endfor %}
+    </nav>
     <section id="side-activity" aria-label="Recent activity"></section>
     <div id="sidebar-status">
       <span id="watch-mode" title="Asset watcher"></span>
@@ -58,7 +63,11 @@
       <div id="folders-banner" hidden>Asset folders haven't been chosen yet — every folder is shown. <a id="folders-banner-link">Choose folders…</a></div>
       <div id="coll-header" hidden></div>
       <div id="empty" class="notice" hidden></div>
-      <div id="grid"></div>
+      <div id="grid" aria-busy="true">
+        {% for i in range(24) %}
+        <div class="card sk-card" aria-hidden="true"><div class="thumb sk"></div><div class="card-body"><span class="sk sk-line" style="width:{{ 60 + (i * 13) % 35 }}%"></span><span class="sk sk-line sk-line--meta" style="width:35%"></span></div></div>
+        {% endfor %}
+      </div>
       <div id="table-wrap" hidden></div>
       <section id="cleanup-view" hidden aria-labelledby="cleanup-title"></section>
       <section id="activity-view" hidden aria-labelledby="activity-title"></section>

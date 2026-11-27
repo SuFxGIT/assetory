@@ -400,6 +400,18 @@ docker build -t "$IMG:latest" -t "$IMG:$SHA" .
 docker push "$IMG:latest" && docker push "$IMG:$SHA"
 ```
 
+## Loading states
+
+Everything that loads data shows a skeleton shaped like what's coming:
+- the library list, poster grid and table, and switching library or collection;
+- the seasons popup, Cleanup, Activity and Recent activity;
+- Settings and the folder picker;
+- the search results, a title's posters and sets;
+- every poster thumbnail, until its image arrives.
+
+Fast loads skip the skeleton entirely, so it never flickers. Going Back
+never restores one. The shimmer stops for people who ask for reduced motion.
+
 ## Stack
 
 FastAPI and Jinja2 render every screen; htmx swaps regions and pushes the URL.

@@ -34,6 +34,72 @@ const ACTIVITY_SEEN_KEY = "am-activity-seen";
 
 const $ = (sel) => document.querySelector(sel);
 const grid = $("#grid");
+
+/* ---------------- skeletons ---------------- */
+
+/* Shapes that stand in for content while it loads (shimmer styles live in
+   app.css). Each matches the real layout so nothing jumps when data lands. */
+function shimmer(img, frame) {
+  if (img.complete && img.naturalWidth) return;
+  frame.classList.add("img-loading");
+  const done = () => frame.classList.remove("img-loading");
+  img.addEventListener("load", done, { once: true });
+  img.addEventListener("error", done, { once: true });
+}
+
+function skLine(width, extra = "") {
+  const s = document.createElement("span");
+  s.className = `sk sk-line ${extra}`;
+  if (width) s.style.width = width;
+  return s;
+}
+
+function skeletonCards(n = 24) {
+  const frag = document.createDocumentFragment();
+  for (let i = 0; i < n; i++) {
+    const card = document.createElement("div");
+    card.className = "card sk-card";
+    card.setAttribute("aria-hidden", "true");
+    const art = document.createElement("div");
+    art.className = "thumb sk";
+    const body = document.createElement("div");
+    body.className = "card-body";
+    body.append(skLine(`${60 + (i * 13) % 35}%`), skLine("35%", "sk-line--meta"));
+    card.append(art, body);
+    frag.append(card);
+  }
+  return frag;
+}
+
+function skeletonRows(n, cls) {
+  const frag = document.createDocumentFragment();
+  for (let i = 0; i < n; i++) {
+    const row = document.createElement("div");
+    row.className = cls;
+    row.setAttribute("aria-hidden", "true");
+    row.append(skLine(`${40 + (i * 17) % 40}%`), skLine("4rem"));
+    frag.append(row);
+  }
+  return frag;
+}
+
+let itemsSkTimer = null;
+function showItemsSkeleton() {
+  emptyEl.hidden = true;
+  if (state.viewMode === "table") {
+    const wrap = $("#table-wrap");
+    wrap.hidden = false;
+    grid.hidden = true;
+    wrap.textContent = "";
+    wrap.append(skeletonRows(14, "sk-trow"));
+  } else {
+    grid.hidden = false;
+    $("#table-wrap").hidden = true;
+    grid.textContent = "";
+    grid.append(skeletonCards());
+  }
+  grid.setAttribute("aria-busy", "true");
+}
 const emptyEl = $("#empty");
 
 /* ---------------- API ---------------- */
@@ -115,7 +181,14 @@ function seasonLink(line, ratingKey) {
 
 function renderSidebar() {
   const nav = $("#libs");
+  // Keep the placeholder rows until the library list has actually loaded;
+  // the activity badge can ask for a redraw before that.
+  if (!state.librariesLoaded) {
+    renderSideActivity();
+    return;
+  }
   nav.textContent = "";
+  nav.removeAttribute("aria-busy");
   for (const lib of state.libraries) {
     const row = document.createElement("div");
     row.className = "lib-row";
@@ -392,6 +465,7 @@ function renderCollHeader() {
     img.src = coll.thumb;
     img.alt = "";
     thumb.append(img);
+    shimmer(img, thumb);
   } else {
     thumb.append(el("span", "ph", "▨"));
   }
@@ -433,6 +507,7 @@ function renderGrid(items) {
       img.src = it.thumb;
       img.alt = "";
       thumb.append(img);
+      shimmer(img, thumb);
     } else {
       const ph = document.createElement("span");
       ph.className = "ph";
@@ -519,6 +594,7 @@ function renderTable(items) {
       img.src = it.thumb;
       img.alt = "";
       tdThumb.append(img);
+      shimmer(img, img);
     } else {
       const ph = document.createElement("div");
       ph.className = "t-thumb-ph";
@@ -582,10 +658,23 @@ function renderTable(items) {
 /* ---------------- season posters modal ---------------- */
 
 async function openSeasons(ratingKey) {
+  // Open straight away with placeholder cards; fill in when the data lands.
+  const title = $("#season-title");
+  title.textContent = "";
+  title.append(skLine("12rem"));
+  const sk = $("#season-grid");
+  sk.textContent = "";
+  for (let i = 0; i < 4; i++) {
+    const card = el("div", "season-card");
+    card.append(el("div", "thumb sk"), skLine("60%", "sk-season-label"));
+    sk.append(card);
+  }
+  $("#season-overlay").hidden = false;
   let detail;
   try {
     detail = await api(`api/items/${encodeURIComponent(ratingKey)}/seasons`);
   } catch {
+    closeSeasons();
     return;
   }
   $("#season-title").textContent =
@@ -608,6 +697,7 @@ async function openSeasons(ratingKey) {
       img.src = c.thumb;
       img.alt = "";
       thumb.append(img);
+      shimmer(img, thumb);
     } else {
       const ph = document.createElement("span");
       ph.className = "ph";
@@ -716,7 +806,8 @@ function renderCleanup() {
   view.textContent = "";
   const c = state.cleanup;
   if (!c) {
-    view.append(el("p", "notice", "Loading…"));
+    view.append(skLine("100%", "sk-bar"));
+    view.append(skeletonRows(10, "sk-crow"));
     return;
   }
   const q = state.search.trim().toLowerCase();
@@ -852,6 +943,7 @@ function reviewRow(it) {
     img.src = it.thumb;
     img.alt = "";
     th.append(img);
+    shimmer(img, th);
   }
   const text = el("span", "cl-text");
   text.append(el("span", "cl-name", it.folder));
@@ -1071,7 +1163,8 @@ function renderActivity() {
   head.append(titles);
   view.append(head);
   if (!a) {
-    view.append(el("p", "notice", "Loading…"));
+    view.append(skLine("100%", "sk-bar"));
+    view.append(skeletonRows(10, "sk-crow"));
     return;
   }
   const q = state.search.trim().toLowerCase();
@@ -1178,7 +1271,13 @@ function renderSideActivity() {
 
   const list = el("div", "sa-list");
   if (!state.recent) {
-    list.append(el("div", "sa-empty", "Loading…"));
+    for (let i = 0; i < 4; i++) {
+      const sk = el("div", "sa-item sa-sk");
+      const text = el("span", "sa-text");
+      text.append(skLine(`${55 + i * 9}%`), skLine("40%"));
+      sk.append(el("span", "sa-dot sk"), text);
+      list.append(sk);
+    }
   } else if (!state.recent.length) {
     list.append(el("div", "sa-empty", "Nothing yet"));
   } else {
@@ -1247,11 +1346,16 @@ async function loadItems() {
   const path = state.view.kind === "library"
     ? `api/libraries/${encodeURIComponent(state.view.id)}/items`
     : `api/collections/${encodeURIComponent(state.view.id)}/items`;
+  // Skeleton only if the fetch is slow enough to notice.
+  clearTimeout(itemsSkTimer);
+  itemsSkTimer = setTimeout(showItemsSkeleton, 120);
   try {
     state.items = await api(path);
   } catch {
     state.items = [];
   }
+  clearTimeout(itemsSkTimer);
+  grid.removeAttribute("aria-busy");
   renderItems();
 }
 
@@ -1261,6 +1365,7 @@ async function loadSidebar() {
   } catch {
     state.libraries = [];
   }
+  state.librariesLoaded = true;
   // Drop a view that is no longer listed (e.g. its asset folder was deselected).
   if (state.view) {
     const stillThere = (state.view.kind === "cleanup" || state.view.kind === "activity") ? true
@@ -1279,6 +1384,7 @@ async function loadSidebar() {
   if (housekeeping && (housekeeping.kind === "cleanup" || housekeeping.kind === "activity")) {
     selectView(housekeeping);
   } else if (!state.libraries.length) {
+    grid.textContent = "";
     if (state.status?.library_count > 0) {
       showNotice('No Plex libraries match the selected asset folders. <a id="open-folders-link">Choose folders…</a>');
       $("#open-folders-link")?.addEventListener("click", () => openFolders());
@@ -1343,8 +1449,25 @@ async function pollStatus() {
 /* ---------------- settings ---------------- */
 
 async function openSettings() {
-  const { values, sources } = await api("api/settings");
+  // Show the dialog at once; fields shimmer until the values arrive.
   const form = $("#settings-form");
+  form.classList.add("is-loading");
+  for (const id of ["#cache-summary", "#folders-missing-summary"]) {
+    const box = $(id);
+    box.querySelector(".status__main").replaceChildren(skLine("9rem"));
+    box.querySelector(".status__sub").replaceChildren(skLine("6rem"));
+  }
+  $("#settings-msg").textContent = "";
+  $("#modal-overlay").hidden = false;
+  let values, sources;
+  try {
+    ({ values, sources } = await api("api/settings"));
+  } catch {
+    form.classList.remove("is-loading");
+    $("#settings-msg").textContent = "Could not load settings.";
+    return;
+  }
+  form.classList.remove("is-loading");
   for (const [key, value] of Object.entries(values)) {
     const el = form.elements[key];
     if (!el) continue;
@@ -1536,7 +1659,14 @@ function folderRow(name, checked, count, missing) {
 async function openFolders(prefetched) {
   let fd = prefetched;
   if (!fd) {
-    try { fd = await api("api/asset-folders"); } catch { return; }
+    // Open with placeholder rows while the folder list loads.
+    const list = $("#folders-list");
+    list.hidden = false;
+    list.textContent = "";
+    list.append(skeletonRows(8, "folder-row sk-frow"));
+    $("#folders-empty").hidden = true;
+    $("#folders-overlay").hidden = false;
+    try { fd = await api("api/asset-folders"); } catch { closeFolders(); return; }
   }
   $("#folders-dir").textContent = fd.assets_dir;
   $("#folders-filter").value = "";

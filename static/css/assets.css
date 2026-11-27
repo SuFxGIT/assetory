@@ -639,6 +639,52 @@ body.is-home > main.sheet { flex: 1 1 auto; min-height: 0; max-width: none; padd
 .am .coll-action.primary:hover { background: #f0c46a; }
 .am #coll-header.is-missing .coll-thumb { border-color: rgb(233 180 76 / 0.5); }
 
+/* ── Skeletons (shimmer and .sk-line come from app.css) ───────────── */
+/* .am .thumb paints its own dark background; skeleton thumbs must win. */
+.am .thumb.sk, .am .sk {
+  background: linear-gradient(90deg, #2e3035 25%, #3a3c42 37%, #2e3035 63%);
+  background-size: 200% 100%;
+  animation: sk-shimmer 1.3s ease-in-out infinite;
+}
+.am .thumb.img-loading { background: linear-gradient(90deg, #232428 25%, #2f3136 37%, #232428 63%) !important;
+  background-size: 200% 100% !important; animation: sk-shimmer 1.3s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .am .sk, .am .thumb.img-loading { animation: none; } }
+.am .sk-card { pointer-events: none; }
+/* Text lines sit on the card's own grey, so they need a lighter shimmer. */
+.am .sk-card .card-body .sk {
+  background: linear-gradient(90deg, #3d3f46 25%, #4b4d55 37%, #3d3f46 63%);
+  background-size: 200% 100%;
+}
+.am .sk-card .card-body { display: flex; flex-direction: column; gap: 7px; padding-top: 8px; padding-bottom: 9px; }
+.am .sk-card .sk-line { height: 9px; }
+.am .sk-card .sk-line--meta { height: 7px; }
+.am .sk-side-row { display: flex; justify-content: space-between; align-items: center; padding: 9px 12px; }
+.am .sk-side-row .sk-line { height: 10px; }
+.am .sk-trow, .am .sk-crow {
+  display: flex; justify-content: space-between; align-items: center; gap: 16px;
+  padding: 13px 10px; border-bottom: 1px solid rgb(255 255 255 / 0.05);
+}
+.am .sk-trow .sk-line, .am .sk-crow .sk-line { height: 10px; }
+.am .sk-bar { height: 2.4rem; margin: 6px 0 10px; }
+.am .sa-sk { pointer-events: none; }
+.am .sa-sk .sk-line { height: 8px; margin: 3px 0; }
+.am .sk-season-label { height: 8px; margin-top: 6px; }
+.am .sk-frow { pointer-events: none; }
+.am .sk-frow .sk-line { height: 10px; }
+.am #season-title .sk-line { height: 14px; }
+.am .status .sk-line { height: 9px; margin: 2px 0; }
+/* Settings fields while their values load. */
+.am #settings-form.is-loading input:not([type="checkbox"]),
+.am #settings-form.is-loading .dd__btn,
+.am #settings-form.is-loading .toggle__track {
+  color: transparent !important; pointer-events: none;
+  background: linear-gradient(90deg, #2e3035 25%, #3a3c42 37%, #2e3035 63%) !important;
+  background-size: 200% 100% !important; animation: sk-shimmer 1.3s ease-in-out infinite;
+}
+.am #settings-form.is-loading .toggle__thumb, .am #settings-form.is-loading .dd__chev { visibility: hidden; }
+.am #settings-form.is-loading .origin { visibility: hidden; }
+@media (prefers-reduced-motion: reduce) { .am #settings-form.is-loading * { animation: none !important; } }
+
 /* ── Recent activity (sidebar) ──────────────────────────────────────── */
 .am .only-phone { display: none; }
 .am #side-activity { flex: none; border-top: 1px solid var(--border); padding: 8px 0 6px; }

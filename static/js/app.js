@@ -163,6 +163,77 @@
     if (ev.detail.xhr && ev.detail.xhr.status >= 400) ev.detail.shouldSwap = true;
   });
 
+  /* Skeletons on the search pages. A screen swapped into #main gets a
+     skeleton shaped like it (results list, poster grid or set) if the
+     request takes longer than a moment. The old content is only hidden,
+     and the skeleton is gone before htmx snapshots the page for history,
+     so Back/Forward never restores a skeleton. */
+  var skTimer = null;
+  function skeletonFor(path) {
+    var screen = document.createElement("div");
+    screen.className = "sk-screen";
+    screen.setAttribute("aria-busy", "true");
+    screen.setAttribute("aria-label", "Loading");
+    var html = '<span class="sk sk-line sk-line--short"></span>';
+    if (/\/search/.test(path)) {
+      html += '<div class="sk-ledger">';
+      for (var i = 0; i < 9; i++) {
+        html += '<div class="sk-ledger__row"><span class="sk sk-line" style="width:' +
+          (35 + (i * 17) % 40) + '%"></span><span class="sk sk-line" style="width:2.5rem"></span></div>';
+      }
+      html += "</div>";
+    } else {
+      html += '<span class="sk sk-line sk-line--title"></span>';
+      if (/\/title\//.test(path)) html += '<div class="sk sk-block sk-filters"></div>';
+      html += '<ul class="plates">';
+      for (var j = 0; j < 12; j++) {
+        html += '<li class="sk-plate"><div class="sk sk-block sk-plate__art"></div><div class="sk-plate__bar"></div></li>';
+      }
+      html += "</ul>";
+    }
+    screen.innerHTML = html;
+    return screen;
+  }
+  function clearSkeleton() {
+    window.clearTimeout(skTimer);
+    skTimer = null;
+    var main = document.getElementById("main");
+    if (!main) return;
+    main.classList.remove("sk-active");
+    main.querySelectorAll(":scope > .sk-screen").forEach(function (n) { n.remove(); });
+  }
+  document.addEventListener("htmx:beforeRequest", function (ev) {
+    var target = ev.detail && ev.detail.target;
+    var cfg = ev.detail && ev.detail.requestConfig;
+    if (!target || target.id !== "main" || !cfg || cfg.verb !== "get") return;
+    clearSkeleton();
+    var path = cfg.path || "";
+    skTimer = window.setTimeout(function () {
+      target.appendChild(skeletonFor(path));
+      target.classList.add("sk-active");
+    }, 150);
+  });
+  document.addEventListener("htmx:beforeHistorySave", clearSkeleton);
+  document.addEventListener("htmx:afterRequest", clearSkeleton);
+  document.addEventListener("htmx:sendError", clearSkeleton);
+
+  /* Posters shimmer until their image has loaded (or failed). */
+  function markImage(img) {
+    if (img.dataset.skBound) return;
+    img.dataset.skBound = "1";
+    if (img.complete && img.naturalWidth) return;
+    var frame = img.closest(".plate__art") || img;
+    frame.classList.add("img-loading");
+    var done = function () { frame.classList.remove("img-loading"); };
+    img.addEventListener("load", done, { once: true });
+    img.addEventListener("error", done, { once: true });
+  }
+  function markImages(root) {
+    (root.querySelectorAll ? root : document).querySelectorAll("img.plate__img").forEach(markImage);
+  }
+  document.addEventListener("htmx:afterSwap", function (ev) { markImages(ev.target); });
+  document.addEventListener("DOMContentLoaded", function () { markImages(document); });
+
   /* Page-level busy state. Counted rather than a boolean, so two overlapping
      requests do not clear the bar when the first of them finishes. */
   var inFlight = 0;
