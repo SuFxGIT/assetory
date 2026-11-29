@@ -19,8 +19,8 @@
   <ExtraParams>--user 99:100</ExtraParams>
   <PostArgs/>
   <CPUset/>
-  <DonateText/>
-  <DonateLink/>
+  <DonateText>Buy me a coffee</DonateText>
+  <DonateLink>https://buymeacoffee.com/sufx</DonateLink>
   <Requires/>
   <Config Name="WebUI" Target="8080" Default="8688" Mode="tcp" Description="Port for the web interface." Type="Port" Display="always" Required="true" Mask="false">8688</Config>
   <Config Name="Asset Folder" Target="/asset_folder" Default="/mnt/user/assets/" Mode="rw" Description="Where posters are written. The top-level folders inside it become the destination choices in the UI. Point this at the same share Kometa reads." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/assets/</Config>

@@ -9,6 +9,10 @@
 </p>
 
 <p align="center">
+  <a href="https://buymeacoffee.com/sufx"><img src="https://img.shields.io/badge/Buy%20me%20a%20coffee-sufx-FFDD00?logo=buymeacoffee&logoColor=black" alt="Buy me a coffee"></a>
+</p>
+
+<p align="center">
   <img src="docs/screenshots/missing.jpg" alt="TV Shows sorted least complete first: missing posters in red, hovering one offers a search" width="900">
 </p>
 
@@ -421,6 +425,12 @@ IBM Plex — so there is no build step, no Node, and nothing fetched from a CDN 
 runtime. Static URLs carry a version stamp taken from the newest asset's mtime,
 because the files ship with an ETag but no `Cache-Control` and a browser holding
 a stale stylesheet renders new markup unstyled.
+
+## Support
+
+If Assetory saves you time, you can
+[buy me a coffee](https://buymeacoffee.com/sufx). It's appreciated, never
+expected.
 
 ## Credits
 
