@@ -265,9 +265,9 @@ Run it as `99:100` (`nobody:users`) on Unraid, so saved posters aren't owned by 
 cp unraid/assetory.xml /boot/config/plugins/dockerMan/templates-user/my-Assetory.xml
 ```
 
-It then appears under **Docker → Add Container → Template**. The image is
-private on GHCR, so run `docker login ghcr.io` once with a token that has
-`read:packages` before Unraid can pull it.
+It then appears under **Docker → Add Container → Template**. If the GHCR
+package is private, run `docker login ghcr.io` once with a token that has
+`read:packages`, so Unraid can pull the image.
 
 ### Without Docker
 
@@ -422,7 +422,21 @@ runtime. Static URLs carry a version stamp taken from the newest asset's mtime,
 because the files ship with an ETag but no `Cache-Control` and a browser holding
 a stale stylesheet renders new markup unstyled.
 
-## Licence and use
+## Credits
 
-Personal project, for personal use. Posters belong to their uploaders and
-ThePosterDB, so be considerate with request volume.
+- **gunslingerkw** wrote most of the poster
+  search: the ThePosterDB scraper, the search, title and set pages, and the
+  saving and folder naming. That work started as posterdb-webui.
+- **SuFx** built the Libraries view (formerly Asset Monitor), Cleanup,
+  Activity and the merge into one app.
+
+## Licence
+
+Assetory is released under the [MIT licence](LICENSE).
+
+It bundles htmx, Basecoat (with Tailwind CSS), Lucide icons and the IBM Plex
+fonts under their own licences; see
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+Posters belong to their uploaders and ThePosterDB. Please be considerate with
+request volume.

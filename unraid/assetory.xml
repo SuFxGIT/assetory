@@ -11,7 +11,7 @@
   <Support>https://github.com/SuFxGIT/assetory/issues</Support>
   <Project>https://github.com/SuFxGIT/assetory</Project>
   <ReadMe>https://github.com/SuFxGIT/assetory/blob/main/README.md</ReadMe>
-  <Overview>Keep a Kometa/Plex asset folder complete. The home page shows every Plex library and collection with its posters and season posters from the asset folder and marks what is missing. Click a missing poster to search ThePosterDB for it, and save straight into the right folder:&#13;&#10;&#13;&#10;   Fallout (2024)/poster.png&#13;&#10;   Fallout (2024)/Season01.png&#13;&#10;&#13;&#10;Plex URL and token can be set here or in the app (gear icon).&#13;&#10;&#13;&#10;NOTE: the image is published privately. Make the GHCR package public, or log in to ghcr.io, before Unraid can pull it.</Overview>
+  <Overview>Keep a Kometa/Plex asset folder complete. The home page shows every Plex library and collection with its posters and season posters from the asset folder and marks what is missing. Click a missing poster to search ThePosterDB for it, and save straight into the right folder:&#13;&#10;&#13;&#10;   Fallout (2024)/poster.png&#13;&#10;   Fallout (2024)/Season01.png&#13;&#10;&#13;&#10;Plex URL and token can be set here or in the app (gear icon).&#13;&#10;&#13;&#10;If the GHCR package is private, log in to ghcr.io first so Unraid can pull the image.</Overview>
   <Category>MediaApp:Video Tools:Utilities</Category>
   <WebUI>http://[IP]:[PORT:8080]/</WebUI>
   <TemplateURL/>
