@@ -1,21 +1,19 @@
-## docker compose down && docker compose up -d --build
-
+# Assetory: docker compose up -d   then open http://<host>:8688
 services:
   assetory:
-    build: .
-    image: assetory
+    image: ghcr.io/sufxgit/assetory:latest
+    # build: .          # use this instead of "image" to build from source
     container_name: assetory
-    user: "99:100"
+    user: "99:100"      # nobody:users on Unraid, so saved posters aren't owned by root
     ports:
       - "8688:8080"
     volumes:
-      - /mnt/user/appdata/assetory:/config
-      - /mnt/user/assets:/asset_folder
+      - /mnt/user/posters/assets:/asset_folder   # your Kometa asset folder (writable)
+      - /mnt/user/posters/.asset-trash:/trash    # Cleanup's trash, OUTSIDE the asset folder
+      - /mnt/user/appdata/assetory:/config       # settings, Plex snapshot, activity log
     environment:
-      - LOG_LEVEL=INFO
+      - TZ=Etc/UTC
+      # Optional: Plex can also be set up in the app (gear icon).
+      # - PLEX_URL=http://192.168.1.10:32400
+      # - PLEX_TOKEN=your-plex-token
     restart: unless-stopped
-    logging:
-      driver: json-file
-      options:
-        max-size: "10m"
-        max-file: "3"

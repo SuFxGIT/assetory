@@ -1,4 +1,4 @@
-# assetory — every setting is optional.
+# Assetory poster search defaults. Every setting is optional.
 # Copy to config.yml and mount at /config/config.yml to override the defaults.
 
 # Section the search form opens on: movies | shows | collections
