@@ -10,7 +10,9 @@ Candidates (recomputed on every request, never trusted from the client):
              "duplicate of X" when a
              sibling with the same title holds the posters. Empty folders
              named after a Plex title are placeholders, like the ones Kometa's
-             create_asset_folders makes, and are kept.
+             create_asset_folders makes, and are kept, unless they only
+             look like the folder Plex uses ("Howl's Moving Castle (2004)"
+             next to a populated "Howls Moving Castle (2004)").
 - not-in-plex    a folder with images that no Plex title or collection
              matches, and whose name carries a year
 - unmatched  the same without a year: often Kometa collection art for a
@@ -64,6 +66,12 @@ def _base_title(name):
     return assets_mod.loose_name(re.sub(r"\s*\((19|20)\d{2}\)\s*$", "", name))
 
 
+def _compact(name):
+    """"Howl's Moving Castle (2004)" and "Howls Moving Castle (2004)" ->
+    "howlsmovingcastle2004": letters and digits only, year kept."""
+    return re.sub(r"[\W_]+", "", assets_mod.nfc(name).lower())
+
+
 def _folder_stats(path):
     files = size = 0
     images = []
@@ -111,10 +119,12 @@ def find_candidates(assets_dir, asset_index, used, plex_names=None, collection_f
         except OSError:
             continue
         populated = {}
+        populated_same = {}   # compact full name (year kept) -> populated folder
         for f in folders:
             try:
                 if any(True for _ in os.scandir(f.path)):
                     populated.setdefault(_base_title(f.name), f.name)
+                    populated_same.setdefault(_compact(f.name), f.name)
             except OSError:
                 pass
         lib_used = used.get(lib_name, set())
@@ -183,7 +193,17 @@ def find_candidates(assets_dir, asset_index, used, plex_names=None, collection_f
             if name in merged_from or name in handled:
                 continue  # part of a merge offered above
             if empty and scanned and (name in lib_plex or name in lib_used):
-                continue  # a placeholder for a Plex title, as Kometa makes them
+                # A look-alike of the folder Plex really uses, which already
+                # holds the posters ("Howl's Moving Castle (2004)" next to
+                # "Howls Moving Castle (2004)"): a leftover, not a placeholder.
+                same = populated_same.get(_compact(name))
+                if not (same and same != f.name and name not in lib_plex
+                        and name not in lib_colls and assets_mod.nfc(same) in lib_plex):
+                    continue  # a placeholder for a Plex title, as Kometa makes them
+                item["reason"] = "empty"
+                item["detail"] = f"duplicate of {same}, the folder Plex uses"
+                out.append(item)
+                continue
             if empty:
                 twin = populated.get(_base_title(name))
                 item["reason"] = "empty"

@@ -3,6 +3,7 @@
 import json
 import logging
 import os
+import re
 import threading
 import time
 from datetime import datetime, timezone
@@ -28,6 +29,11 @@ def _size(n):
         return f"{round(n / 1024)} KB"
     return f"{n} B"
 
+
+
+def _words(name):
+    """Order-free word set of a name: "Movies: French" and "french movies" match."""
+    return frozenset(re.findall(r"[a-z0-9]+", assets_mod.nfc(name).lower()))
 
 class AppState:
     def __init__(self):
@@ -365,7 +371,8 @@ class AppState:
     def _compute_libmap(self):
         """Map each Plex library to an asset library dir.
 
-        Name-based first (exact -> case-insensitive -> sanitized). Libraries still
+        Name-based first (exact -> case-insensitive -> sanitized -> same words in
+        any order, "Movies: French" = "french movies"). Libraries still
         unmatched (e.g. Plex "TV: Anime" vs asset dir "anime") fall back to content
         overlap: the dir containing the most of the library's item folders wins.
         Multiple libraries may share one dir.
@@ -381,6 +388,9 @@ class AppState:
         dirs = self.all_dirs or {k: set(v) for k, v in self.asset_index.items()}
         lower = {k.lower(): k for k in dirs}
         sanitized_dirs = {assets_mod.sanitize_name(k): k for k in dirs}
+        worded_dirs = {}
+        for k in dirs:
+            worded_dirs.setdefault(_words(k), k)
         unmatched = []
         for lib in libs:
             title = assets_mod.nfc(lib["title"])
@@ -391,6 +401,11 @@ class AppState:
                 key = lower[title.lower()]
             elif assets_mod.sanitize_name(title) in sanitized_dirs:
                 key = sanitized_dirs[assets_mod.sanitize_name(title)]
+            elif _words(title) and _words(title) in worded_dirs:
+                # "Movies: French" -> "french movies": same words, any order.
+                # Decided by name, so an empty home dir can't lose its library
+                # to a dir that merely shares some titles.
+                key = worded_dirs[_words(title)]
             mapping[lib["id"]] = key
             if key is None:
                 unmatched.append(lib)

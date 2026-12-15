@@ -47,3 +47,20 @@ def test_old_urls_redirect_to_theposterdb():
 
 def test_providers_listed_in_health():
     assert "tpdb" in client.get("/healthz").json()["sources"]
+
+
+def test_unknown_page_gets_a_page_and_the_api_gets_json():
+    r = client.get("/no-such-page", headers={"Accept": "text/html"})
+    assert r.status_code == 404 and "Page not found" in r.text and 'href="/"' in r.text
+    r = client.get("/no-such-page", headers={"Accept": "application/json"})
+    assert r.status_code == 404 and r.json() == {"detail": "Not Found"}
+    r = client.get("/assets/api/no-such-thing", headers={"Accept": "text/html"})
+    assert r.status_code == 404 and "Page not found" not in r.text
+
+
+def test_asset_folder_cannot_be_moved_from_the_web():
+    """Saves always go to the container mount, so Libraries and Cleanup must
+    not be pointed somewhere else through the settings API."""
+    before = client.get("/assets/api/settings").json()["values"]["assets_dir"]
+    r = client.put("/assets/api/settings", json={"assets_dir": "/etc"})
+    assert r.status_code == 200 and r.json()["values"]["assets_dir"] == before

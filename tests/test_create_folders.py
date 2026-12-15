@@ -63,3 +63,28 @@ def test_library_whose_home_is_unselected_is_ignored():
     assert st._lib_assets(lib_fr)[2] is False and st._lib_key(lib_fr) is None
     assert [l["title"] for l in st.sidebar()] == ["Movies"]
     assert all(lib == "Movies" for lib, _, _ in st.missing_folders())
+
+
+def test_library_maps_to_its_dir_by_words_even_when_empty():
+    """'Movies: French' is 'french movies' by name. An empty 'french movies'
+    must still win over 'Movies', which shares some of its titles: otherwise
+    folder creation would make the French films' folders in Movies."""
+    st = AppState()
+    titles = [f"Film {i} ({2000 + i})" for i in range(10)]
+    st.snapshot = {
+        "libraries": [{"id": "1", "title": "Movies", "type": "movie"},
+                      {"id": "21", "title": "Movies: French", "type": "movie"},
+                      {"id": "22", "title": "TV: Arabic", "type": "show"}],
+        "items": {f"f{i}": {"ratingKey": f"f{i}", "library_id": "21", "type": "movie",
+                            "title": t[:-7], "year": 2000 + i, "folders": [t]} for i, t in enumerate(titles)},
+        "collections": {},
+    }
+    movies = {n: {"folder": n, "poster": None, "seasons": {}} for n in titles}
+    st.asset_index = {"Movies": movies, "french movies": {}, "arabic tv": {}}
+    st._sanitized = {k: A.build_match_maps(v) for k, v in st.asset_index.items()}
+    st.all_dirs = {"Movies": set(movies), "french movies": set(), "arabic tv": set()}
+    st.data_version += 1
+    libs = st.snapshot["libraries"]
+    st._lib_assets(libs[0])
+    assert st._libmap == {"1": "Movies", "21": "french movies", "22": "arabic tv"}
+    assert all(lib == "french movies" for lib, _, kind in st.missing_folders() if kind == "title")

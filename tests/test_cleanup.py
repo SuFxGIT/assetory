@@ -150,3 +150,24 @@ def test_collection_poster_moves_to_the_folder_kometa_reads(tmp_path, monkeypatc
     assert (assets / "Movies/Monsters, Inc/poster.png").exists()           # moved into the empty one
     assert not (assets / "Movies/Mission: Impossible").exists()
     assert not (assets / "Movies/Monsters, Inc.").exists()
+
+
+def test_look_alike_of_the_plex_folder_is_a_duplicate(tmp_path, monkeypatch):
+    """Plex reads "Howls Moving Castle (2004)", which holds the poster. An empty
+    "Howl's Moving Castle (2004)" (the title + year spelling) is a leftover,
+    not a placeholder; a real placeholder and a different year stay."""
+    assets = tmp_path / "assets"
+    monkeypatch.setattr(cleanup, "TRASH_DIR", str(tmp_path / "trash"))
+    (assets / "Movies/Howls Moving Castle (2004)").mkdir(parents=True)
+    (assets / "Movies/Howls Moving Castle (2004)/poster.png").write_bytes(b"x")
+    (assets / "Movies/Howl's Moving Castle (2004)").mkdir()
+    (assets / "Movies/Dune (1984)").mkdir()                       # different film, same name
+    (assets / "Movies/Dune (2021)").mkdir()
+    (assets / "Movies/Dune (2021)/poster.jpg").write_bytes(b"x")
+    index = {"Movies": {n: {} for n in ["Howls Moving Castle (2004)", "Howl's Moving Castle (2004)",
+                                        "Dune (1984)", "Dune (2021)"]}}
+    plex = {"Movies": {"Howls Moving Castle (2004)", "Dune (2021)", "Dune (1984)"}}
+    used = {"Movies": {"Howls Moving Castle (2004)", "Howl's Moving Castle (2004)", "Dune (2021)", "Dune (1984)"}}
+    cands = cleanup.find_candidates(str(assets), index, used, plex)
+    assert [(c["folder"], c["reason"]) for c in cands] == [("Howl's Moving Castle (2004)", "empty")]
+    assert "Howls Moving Castle (2004)" in cands[0]["detail"]

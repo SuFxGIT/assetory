@@ -45,6 +45,10 @@ ENV_MAP = {
 }
 
 SECRET_KEYS = {"plex_token", "tmdb_api_key"}
+# Set by the container, never from the web: in Assetory the asset folder is the
+# mount that ThePosterDB saves go to as well, so Libraries and Cleanup must read
+# the same one. A stored value from the standalone Asset Monitor is ignored.
+FIXED_KEYS = {"assets_dir"}
 BOOL_KEYS = {"thumb_cleanup", "create_asset_folders"}
 MASK = "••••••••"
 
@@ -129,7 +133,7 @@ def get_settings():
         env_val = os.environ.get(ENV_MAP[key])
         if env_val not in (None, ""):
             value, source = env_val, "env"
-        if key in user and user[key] not in (None, ""):
+        if key in user and user[key] not in (None, "") and key not in FIXED_KEYS:
             value, source = user[key], "user"
         values[key] = _coerce(key, value)
         sources[key] = source
@@ -141,7 +145,7 @@ def save_settings(changes):
     with _lock:
         user = _load_user_settings()
         for key, value in changes.items():
-            if key not in DEFAULTS:
+            if key not in DEFAULTS or key in FIXED_KEYS:
                 continue
             if key in SECRET_KEYS and (value == MASK or MASK in str(value)):
                 continue

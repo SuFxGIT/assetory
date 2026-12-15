@@ -1308,8 +1308,23 @@ async function selectView(view) {
   if (location.hash !== hash) history.replaceState(null, "", hash);
   // Assetory's "Assets" link has no hash; reopen the last view instead.
   localStorage.setItem("am-last-view", hash);
+  followSearchSection(view);
   renderSidebar();
   await loadItems();
+}
+
+/* The masthead search follows what is on screen: browsing Movies, a search
+   looks for movies; a collection, for collections. A search still remembers
+   its own choice (Assetory's app.js) for pages without a library. */
+function followSearchSection(view) {
+  let section = null;
+  if (view.kind === "collection") section = "collections";
+  else if (view.kind === "library") {
+    const lib = state.libraries.find((l) => l.id === view.id);
+    if (lib) section = lib.type === "movie" ? "movies" : "shows";
+  }
+  const select = document.querySelector('.masthead__search select[name="section"]');
+  if (section && select && [...select.options].some((o) => o.value === section)) select.value = section;
 }
 
 const CLEANUP_VIEW = { kind: "cleanup", id: "all", title: "Cleanup" };
@@ -1687,7 +1702,7 @@ async function openFolders(prefetched) {
   const empty = $("#folders-empty");
   const tools = $(".folders-tools");
   if (!fd.exists) {
-    empty.textContent = `Assets directory ${fd.assets_dir} was not found or is not readable. Check the directory in Settings.`;
+    empty.textContent = `Assets directory ${fd.assets_dir} was not found or is not readable. Check the asset folder mount in the container settings.`;
   } else if (!folderRows.length) {
     empty.textContent = `No subfolders found in ${fd.assets_dir}.`;
   } else {

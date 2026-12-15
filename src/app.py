@@ -15,12 +15,13 @@ import httpx
 from fastapi import FastAPI, Form, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from src import folders
 from src.assetmon import main as assetmon
 from src.providers import DEFAULT, PROVIDERS
 from src.assetmon import config as assetmon_config
-from src.web import BASE_DIR, selected_folders, settings, subfolders, templates, toast
+from src.web import BASE_DIR, render, selected_folders, settings, subfolders, templates, toast
 
 logging.basicConfig(
     level=getattr(logging, os.environ.get("LOG_LEVEL", "INFO").upper(), logging.INFO),
@@ -104,6 +105,22 @@ async def legacy_redirect(request: Request):
     if request.url.query:
         url += "?" + request.url.query
     return RedirectResponse(url, status_code=301)
+
+
+@app.exception_handler(StarletteHTTPException)
+async def http_error(request: Request, exc: StarletteHTTPException):
+    """A page for people, JSON for the API: an unknown URL opened in a browser
+    gets the masthead and a way back instead of {"detail": "Not Found"}."""
+    path = request.url.path
+    wants_page = (exc.status_code == 404 and request.method == "GET"
+                  and "/api/" not in path and "text/html" in request.headers.get("accept", ""))
+    if not wants_page:
+        return JSONResponse({"detail": exc.detail}, status_code=exc.status_code,
+                            headers=getattr(exc, "headers", None))
+    resp = await render(request, "not_found.html", "not_found.html",
+                        {"path": path, "section": settings.default_section, "term": ""})
+    resp.status_code = 404
+    return resp
 
 
 @app.get("/", response_class=HTMLResponse)
