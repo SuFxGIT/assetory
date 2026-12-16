@@ -71,15 +71,21 @@ def _and(name):
     return name.replace("&", " and ")
 
 
+def _one_year(name):
+    """"Alice in Borderland 2020 (2020)" -> "Alice in Borderland (2020)": the
+    media folder repeats the year, the asset folder often doesn't."""
+    return re.sub(r"\s+((?:19|20)\d{2})\s*\(\1\)\s*$", r" (\1)", name)
+
+
 def _base_title(name):
     """"Ajin (2016)" and "Ajin" -> "ajin", for spotting duplicates."""
-    return assets_mod.loose_name(_and(re.sub(r"\s*\((19|20)\d{2}\)\s*$", "", name)))
+    return assets_mod.loose_name(_and(re.sub(r"\s*\((19|20)\d{2}\)\s*$", "", _one_year(name))))
 
 
 def _compact(name):
     """"Howl's Moving Castle (2004)" and "Howls Moving Castle (2004)" ->
     "howlsmovingcastle2004": letters and digits only, year kept."""
-    return re.sub(r"[\W_]+", "", _and(assets_mod.nfc(name)).lower())
+    return re.sub(r"[\W_]+", "", _and(_one_year(assets_mod.nfc(name))).lower())
 
 
 def _folder_stats(path):

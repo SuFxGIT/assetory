@@ -204,3 +204,19 @@ def test_same_title_folder_with_posters_is_a_duplicate(tmp_path, monkeypatch):
     cands = cleanup.find_candidates(str(assets), index, used, plex, {"TV Shows": {"Alien": "Alien"}})
     assert sorted((c["folder"], c["reason"]) for c in cands) == \
         [("FROM (2022)", "duplicate"), ("Thunderbolts (2025)", "duplicate")]
+
+
+def test_doubled_year_media_folder_twin_is_a_duplicate(tmp_path, monkeypatch):
+    """Plex's folder is "Alice in Borderland 2020 (2020)"; the posters also sit
+    in "Alice in Borderland (2020)", which Kometa never reads."""
+    assets = tmp_path / "assets"
+    monkeypatch.setattr(cleanup, "TRASH_DIR", str(tmp_path / "trash"))
+    for d in ("TV Shows/Alice in Borderland 2020 (2020)", "TV Shows/Alice in Borderland (2020)"):
+        (assets / d).mkdir(parents=True)
+        (assets / d / "poster.png").write_bytes(b"x")
+    names = ["Alice in Borderland 2020 (2020)", "Alice in Borderland (2020)"]
+    index = {"TV Shows": {n: {} for n in names}}
+    plex = {"TV Shows": {"Alice in Borderland 2020 (2020)"}}
+    used = {"TV Shows": set(names)}
+    cands = cleanup.find_candidates(str(assets), index, used, plex)
+    assert [(c["folder"], c["reason"]) for c in cands] == [("Alice in Borderland (2020)", "duplicate")]
