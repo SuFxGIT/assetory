@@ -171,3 +171,36 @@ def test_look_alike_of_the_plex_folder_is_a_duplicate(tmp_path, monkeypatch):
     cands = cleanup.find_candidates(str(assets), index, used, plex)
     assert [(c["folder"], c["reason"]) for c in cands] == [("Howl's Moving Castle (2004)", "empty")]
     assert "Howls Moving Castle (2004)" in cands[0]["detail"]
+
+
+def test_ampersand_twin_is_misplaced(tmp_path, monkeypatch):
+    """"Love, Death & Robots" holds the posters, Kometa reads the media folder
+    "Love Death and Robots (2019)", which is empty: offer the merge."""
+    assets = tmp_path / "assets"
+    monkeypatch.setattr(cleanup, "TRASH_DIR", str(tmp_path / "trash"))
+    (assets / "anime/Love Death and Robots (2019)").mkdir(parents=True)
+    (assets / "anime/Love, Death & Robots").mkdir()
+    (assets / "anime/Love, Death & Robots/poster.png").write_bytes(b"x")
+    (assets / "anime/Love, Death & Robots/Season01.png").write_bytes(b"x")
+    index = {"anime": {"Love Death and Robots (2019)": {}, "Love, Death & Robots": {}}}
+    plex = {"anime": {"Love Death and Robots (2019)"}}
+    used = {"anime": {"Love Death and Robots (2019)", "Love, Death & Robots"}}
+    cands = cleanup.find_candidates(str(assets), index, used, plex)
+    assert [(c["folder"], c["reason"], c["merge_from"]) for c in cands] == \
+        [("Love Death and Robots (2019)", "misplaced", "Love, Death & Robots")]
+
+
+def test_same_title_folder_with_posters_is_a_duplicate(tmp_path, monkeypatch):
+    assets = tmp_path / "assets"
+    monkeypatch.setattr(cleanup, "TRASH_DIR", str(tmp_path / "trash"))
+    for d in ("TV Shows/From (2022)", "TV Shows/FROM (2022)", "TV Shows/Thunderbolts (2025)", "TV Shows/Thunderbolts* (2025)",
+              "TV Shows/Alien", "TV Shows/Alien (1979)"):
+        (assets / d).mkdir(parents=True)
+        (assets / d / "poster.png").write_bytes(b"x")
+    names = ["From (2022)", "FROM (2022)", "Thunderbolts (2025)", "Thunderbolts* (2025)", "Alien", "Alien (1979)"]
+    index = {"TV Shows": {n: {} for n in names}}
+    plex = {"TV Shows": {"From (2022)", "Thunderbolts* (2025)", "Alien (1979)"}}
+    used = {"TV Shows": set(names)}
+    cands = cleanup.find_candidates(str(assets), index, used, plex, {"TV Shows": {"Alien": "Alien"}})
+    assert sorted((c["folder"], c["reason"]) for c in cands) == \
+        [("FROM (2022)", "duplicate"), ("Thunderbolts (2025)", "duplicate")]

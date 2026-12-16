@@ -13,6 +13,10 @@ Candidates (recomputed on every request, never trusted from the client):
              create_asset_folders makes, and are kept, unless they only
              look like the folder Plex uses ("Howl's Moving Castle (2004)"
              next to a populated "Howls Moving Castle (2004)").
+- duplicate  a folder with images that is the same title as the folder Plex
+             uses, spelled differently ("Thunderbolts* (2025)" next to
+             "Thunderbolts (2025)", "FROM (2022)" next to "From (2022)"):
+             Kometa only reads Plex's, so its posters are never used
 - not-in-plex    a folder with images that no Plex title or collection
              matches, and whose name carries a year
 - unmatched  the same without a year: often Kometa collection art for a
@@ -61,15 +65,21 @@ def trash_available():
     return os.path.isdir(TRASH_DIR) and os.access(TRASH_DIR, os.W_OK)
 
 
+def _and(name):
+    """"&" reads as "and": "Love, Death & Robots" is the same title as the
+    media folder "Love Death and Robots (2019)"."""
+    return name.replace("&", " and ")
+
+
 def _base_title(name):
     """"Ajin (2016)" and "Ajin" -> "ajin", for spotting duplicates."""
-    return assets_mod.loose_name(re.sub(r"\s*\((19|20)\d{2}\)\s*$", "", name))
+    return assets_mod.loose_name(_and(re.sub(r"\s*\((19|20)\d{2}\)\s*$", "", name)))
 
 
 def _compact(name):
     """"Howl's Moving Castle (2004)" and "Howls Moving Castle (2004)" ->
     "howlsmovingcastle2004": letters and digits only, year kept."""
-    return re.sub(r"[\W_]+", "", assets_mod.nfc(name).lower())
+    return re.sub(r"[\W_]+", "", _and(assets_mod.nfc(name)).lower())
 
 
 def _folder_stats(path):
@@ -129,6 +139,8 @@ def find_candidates(assets_dir, asset_index, used, plex_names=None, collection_f
                 pass
         lib_used = used.get(lib_name, set())
         lib_plex = plex_names.get(lib_name, set())
+        plex_same = {_compact(f.name): f.name for f in folders
+                     if assets_mod.nfc(f.name) in lib_plex}
         # A collection's folder shares its name with the films in it ("Batman"
         # and "Batman (1989)"): it holds collection art, never a title's
         # misplaced posters.
@@ -211,7 +223,22 @@ def find_candidates(assets_dir, asset_index, used, plex_names=None, collection_f
                     item["detail"] = f"duplicate of {twin}"
                 out.append(item)
                 continue
-            if not scanned or name in lib_used:
+            if not scanned:
+                continue
+            same = populated_same.get(_compact(name))
+            if (same is None or same == f.name) and _compact(name) in plex_same:
+                same = plex_same[_compact(name)]
+            if (same and same != f.name and assets_mod.nfc(same) in lib_plex
+                    and name not in lib_plex and name not in lib_colls):
+                files, size, images = _folder_stats(f.path)
+                if images:
+                    poster = next((i for i in images if i.lower().startswith("poster.")), images[0])
+                    item.update(reason="duplicate", files=files, bytes=size,
+                                poster=f"{lib.name}/{f.name}/{poster}",
+                                detail=f"same title as {same}, the folder Plex uses")
+                    out.append(item)
+                    continue
+            if name in lib_used:
                 continue
             files, size, images = _folder_stats(f.path)
             if not images:

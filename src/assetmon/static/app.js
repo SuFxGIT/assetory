@@ -17,7 +17,7 @@ const state = {
   cleanupTab: "review",
   cleanupSel: new Set(),   // keys "lib/folder" ticked for the trash
   trashSel: new Set(),     // keys "batch/lib/folder" ticked in the trash
-  cleanupReasons: new Set(["misplaced", "empty", "not-in-plex", "unmatched"]),
+  cleanupReasons: new Set(["misplaced", "duplicate", "empty", "not-in-plex", "unmatched"]),
   cleanupNote: null,       // {text, undo: [items]} after an action
   cleanupSeeded: false,    // empty folders ticked on first load
   activity: null,          // last /api/activity payload
@@ -736,6 +736,7 @@ function showNotice(html) {
 
 const REASONS = {
   "misplaced": { label: "Misplaced", hint: "The posters are in a folder Kometa doesn't read. Merging moves them into the one it does." },
+  "duplicate": { label: "Duplicate", hint: "Has posters, but it's the same title as the folder Plex uses, spelled differently. Kometa only reads that one." },
   "empty": { label: "Empty", hint: "No files at all" },
   "not-in-plex": { label: "Not in Plex", hint: "Has posters; no Plex title matches it" },
   "unmatched": { label: "Unmatched", hint: "Has posters, no year: may be Kometa collection art" },
