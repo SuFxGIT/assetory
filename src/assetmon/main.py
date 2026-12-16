@@ -1,9 +1,7 @@
 """Asset Monitor — FastAPI application."""
 
-import asyncio
 import logging
 import os
-from urllib.parse import quote
 import threading
 import time
 from datetime import datetime, timezone
@@ -15,7 +13,6 @@ from fastapi.staticfiles import StaticFiles
 
 from . import activity
 from . import assets as assets_mod
-from . import cleanup as cleanup_mod
 from . import config
 from .state import STATE
 from . import thumbs as thumbs_mod
@@ -48,29 +45,10 @@ def _maybe_cleanup(settings):
         log.warning("Thumbnail cleanup failed: %s", e)
 
 
-_last_purge = 0.0
-
-
-def _maybe_purge_trash():
-    """Daily: drop trash batches past their retention."""
-    global _last_purge
-    if time.time() - _last_purge < CLEANUP_INTERVAL:
-        return
-    _last_purge = time.time()
-    try:
-        purged = cleanup_mod.purge_expired()
-        if purged:
-            activity.record("cleanup", f"Emptied {len(purged)} trash batch{'es' if len(purged) != 1 else ''} "
-                            f"older than {cleanup_mod.RETENTION_DAYS} days", purged, trigger="daily")
-    except Exception as e:
-        log.warning("Trash purge failed: %s", e)
-
-
 def _periodic_sync_loop():
     while not _stop_event.wait(60):
         settings, _ = config.get_settings()
         _maybe_cleanup(settings)
-        _maybe_purge_trash()
         if not settings["plex_url"] or not settings["plex_token"]:
             continue
         # After a failed sync, wait 15 minutes rather than retrying every
@@ -185,134 +163,11 @@ def api_cache_cleanup():
     return {"removed": removed, "freed": freed, "files": files, "bytes": size}
 
 
-def _candidates(fresh=False):
-    # The review list must match the disk, not whatever the watcher last saw
-    # (a library folder deleted and recreated can leave the index stale).
-    if fresh:
-        STATE.rescan_assets()
-    settings, _ = config.get_settings()
-    return cleanup_mod.find_candidates(settings["assets_dir"], STATE.asset_index_snapshot(),
-                                       STATE.used_folders(), STATE.plex_folder_names(),
-                                       STATE.collection_folders())
-
-
-@app.get("/api/cleanup")
-def api_cleanup():
-    """Folders nothing uses, for the Cleanup review screen."""
-    items = _candidates(fresh=True)
-    for it in items:
-        it["thumb"] = f"/assets/api/thumb?rel={quote(it['poster'])}" if it["poster"] else None
-    counts = {}
-    for it in items:
-        counts[it["reason"]] = counts.get(it["reason"], 0) + 1
-    return {"items": items, "counts": counts, "synced": STATE.snapshot is not None,
-            "trash": {"available": cleanup_mod.trash_available(), "path": cleanup_mod.TRASH_DIR,
-                      "retention_days": cleanup_mod.RETENTION_DAYS}}
-
-
-async def _json_items(request):
-    try:
-        body = await request.json()
-        items = body.get("items") if isinstance(body, dict) else None
-        if not isinstance(items, list):
-            raise ValueError
-        return [i for i in items if isinstance(i, dict)]
-    except ValueError:
-        return None
-
-
-@app.post("/api/cleanup/trash")
-async def api_cleanup_trash(request: Request):
-    items = await _json_items(request)
-    if items is None:
-        return JSONResponse({"error": "expected {items: [{lib, folder}]}"}, status_code=400)
-    settings, _ = config.get_settings()
-    try:
-        moved, failed = await asyncio.to_thread(
-            lambda: cleanup_mod.move_to_trash(settings["assets_dir"], items, _candidates()))
-    except cleanup_mod.CleanupError as e:
-        return JSONResponse({"error": str(e)}, status_code=409)
-    if moved:
-        activity.record("cleanup", f"Moved {len(moved)} folder{'s' if len(moved) != 1 else ''} to the trash",
-                        [f"{m['lib']}/{m['folder']}" for m in moved], trigger="Cleanup")
-    if failed:
-        activity.record("cleanup", f"{len(failed)} folders could not be moved to the trash",
-                        [f"{f['item'].get('lib')}/{f['item'].get('folder')}: {f['error']}" for f in failed],
-                        trigger="Cleanup", level="error")
-    threading.Thread(target=STATE.rescan_assets, daemon=True).start()
-    return {"moved": moved, "failed": failed}
-
-
-@app.post("/api/cleanup/merge")
-async def api_cleanup_merge(request: Request):
-    items = await _json_items(request)
-    if items is None:
-        return JSONResponse({"error": "expected {items: [{lib, folder}]}"}, status_code=400)
-    settings, _ = config.get_settings()
-    merged, failed = await asyncio.to_thread(
-        lambda: cleanup_mod.merge(settings["assets_dir"], items, _candidates()))
-    if merged:
-        activity.record("cleanup", f"Merged posters into {len(merged)} Plex folder{'s' if len(merged) != 1 else ''}",
-                        [f"{m['lib']}/{m['from']} → {m['folder']}" for m in merged], trigger="Cleanup")
-    threading.Thread(target=STATE.rescan_assets, daemon=True).start()
-    return {"merged": merged, "failed": failed}
-
-
-@app.get("/api/folders/missing")
-def api_folders_missing():
-    """Titles and collections that would get an empty asset folder (preview)."""
-    missing = STATE.missing_folders()
-    by_lib, by_kind = {}, {"title": 0, "collection": 0}
-    for lib, _, kind in missing:
-        by_lib[lib] = by_lib.get(lib, 0) + 1
-        by_kind[kind] += 1
-    return {"count": len(missing), "by_library": by_lib, "by_kind": by_kind,
-            "sample": [f"{lib}/{folder}" for lib, folder, _ in missing[:8]]}
-
-
-@app.post("/api/folders/create")
-async def api_folders_create():
-    created = await asyncio.to_thread(STATE.create_missing_folders, "Create now")
-    return {"created": len(created), "folders": created}
-
-
 @app.get("/api/activity")
 def api_activity(limit: int = 300, kind: str = "", since: str = ""):
     limit = max(1, min(limit, 3000))
     return {"entries": activity.read(limit, kind or None, since or None),
             "latest": activity.latest_ts()}
-
-
-@app.get("/api/trash")
-def api_trash():
-    return {"items": cleanup_mod.list_trash(), "available": cleanup_mod.trash_available(),
-            "retention_days": cleanup_mod.RETENTION_DAYS}
-
-
-@app.post("/api/trash/restore")
-async def api_trash_restore(request: Request):
-    items = await _json_items(request)
-    if items is None:
-        return JSONResponse({"error": "expected {items: [{batch, lib, folder}]}"}, status_code=400)
-    settings, _ = config.get_settings()
-    restored, failed = await asyncio.to_thread(cleanup_mod.restore, settings["assets_dir"], items)
-    if restored:
-        activity.record("cleanup", f"Restored {len(restored)} folder{'s' if len(restored) != 1 else ''} from the trash",
-                        [f"{r['lib']}/{r['folder']}" for r in restored], trigger="Trash")
-    threading.Thread(target=STATE.rescan_assets, daemon=True).start()
-    return {"restored": restored, "failed": failed}
-
-
-@app.post("/api/trash/delete")
-async def api_trash_delete(request: Request):
-    items = await _json_items(request)
-    if items is None:
-        return JSONResponse({"error": "expected {items: [{batch, lib, folder}]}"}, status_code=400)
-    removed = await asyncio.to_thread(cleanup_mod.delete_forever, items)
-    if removed:
-        activity.record("cleanup", f"Deleted {removed} folder{'s' if removed != 1 else ''} from the trash for good",
-                        [f"{i.get('lib')}/{i.get('folder')}" for i in items], trigger="Trash")
-    return {"removed": removed}
 
 
 @app.post("/api/rescan")
@@ -359,9 +214,6 @@ async def api_put_settings(request: Request):
     config.save_settings(changes)
     after, _ = config.get_settings()
 
-    if after["create_asset_folders"] and not before["create_asset_folders"]:
-        threading.Thread(target=STATE.create_missing_folders, args=("setting turned on",),
-                         daemon=True).start()
     if (after["assets_dir"] != before["assets_dir"]
             or after["asset_folders"] != before["asset_folders"]):
         WATCHER.start(after["assets_dir"], after["asset_folders"])

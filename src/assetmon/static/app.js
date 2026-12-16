@@ -12,14 +12,6 @@ const state = {
   show: localStorage.getItem("am-show") === "collections" ? "collections" : "titles",
   collFilter: {},      // {library_id: filter text}
   expanded: {},        // {library_id: bool} — collection list expand state
-  cleanup: null,       // last /api/cleanup payload
-  trash: null,         // last /api/trash payload
-  cleanupTab: "review",
-  cleanupSel: new Set(),   // keys "lib/folder" ticked for the trash
-  trashSel: new Set(),     // keys "batch/lib/folder" ticked in the trash
-  cleanupReasons: new Set(["misplaced", "duplicate", "empty", "not-in-plex", "unmatched"]),
-  cleanupNote: null,       // {text, undo: [items]} after an action
-  cleanupSeeded: false,    // empty folders ticked on first load
   activity: null,          // last /api/activity payload
   activityKind: "",        // filter: "" = everything
   activityNew: 0,          // entries since the Activity page was last opened
@@ -278,30 +270,9 @@ function renderSidebar() {
     nav.append(row, collList);
   }
 
-  // Housekeeping lives under the libraries.
+  // Activity lives under the libraries (Housekeeping moved to Posterama).
   const tools = document.createElement("div");
   tools.className = "side-tools";
-  const head = document.createElement("div");
-  head.className = "side-label";
-  head.textContent = "Housekeeping";
-  const row = document.createElement("div");
-  row.className = "lib-row tool-row" + (state.view?.kind === "cleanup" ? " active" : "");
-  const icon = document.createElement("span");
-  icon.className = "lib-icon";
-  icon.textContent = "⌫";
-  const name = document.createElement("span");
-  name.className = "lib-name";
-  name.textContent = "Cleanup";
-  row.append(document.createElement("span"), icon, name);
-  row.firstChild.className = "chev";
-  if (state.cleanup?.items?.length) {
-    const count = document.createElement("span");
-    count.className = "count";
-    count.textContent = state.cleanup.items.length;
-    row.append(count);
-  }
-  row.addEventListener("click", () => selectView(CLEANUP_VIEW));
-
   const arow = document.createElement("div");
   // On wide screens the Recent activity panel replaces this row; phones,
   // where the sidebar is a strip of tabs, keep it.
@@ -323,7 +294,7 @@ function renderSidebar() {
     arow.append(badge);
   }
   arow.addEventListener("click", () => selectView(ACTIVITY_VIEW));
-  tools.append(head, row, arow);
+  tools.append(arow);
   nav.append(tools);
   renderSideActivity();
 }
@@ -400,19 +371,16 @@ function barClass(present, total) {
 }
 
 function renderItems() {
-  const cleaning = state.view?.kind === "cleanup";
   const logging = state.view?.kind === "activity";
-  $("#app").classList.toggle("is-cleanup", cleaning || logging);
-  $("#cleanup-view").hidden = !cleaning;
+  $("#app").classList.toggle("is-cleanup", logging);
   $("#activity-view").hidden = !logging;
-  if (cleaning || logging) {
+  if (logging) {
     grid.hidden = true;
     $("#table-wrap").hidden = true;
     $("#coll-header").hidden = true;
     $("#show-toggle").hidden = true;
     emptyEl.hidden = true;
-    if (cleaning) renderCleanup();
-    else renderActivity();
+    renderActivity();
     return;
   }
   const items = visibleItems();
@@ -728,45 +696,7 @@ function showNotice(html) {
   emptyEl.hidden = false;
 }
 
-/* ---------------- cleanup ---------------- */
-
-/* Asset folders nothing uses: empty ones, and folders with posters that no
-   Plex title or collection matches. Ticked folders move to a trash (shared
-   with the "Cleanup Assets" user script) and can be restored from it. */
-
-const REASONS = {
-  "misplaced": { label: "Misplaced", hint: "The posters are in a folder Kometa doesn't read. Merging moves them into the one it does." },
-  "duplicate": { label: "Duplicate", hint: "Has posters, but it's the same title as the folder Plex uses, spelled differently. Kometa only reads that one." },
-  "empty": { label: "Empty", hint: "No files at all" },
-  "not-in-plex": { label: "Not in Plex", hint: "Has posters; no Plex title matches it" },
-  "unmatched": { label: "Unmatched", hint: "Has posters, no year: may be Kometa collection art" },
-};
-const ckey = (it) => `${it.lib}/${it.folder}`;
-const tkey = (it) => `${it.batch}/${it.lib}/${it.folder}`;
-
-async function loadCleanup() {
-  try {
-    const [c, t] = await Promise.all([api("api/cleanup"), api("api/trash")]);
-    state.cleanup = c;
-    state.trash = t;
-  } catch {
-    state.cleanup = { items: [], counts: {}, trash: { available: false } };
-    state.trash = { items: [] };
-  }
-  const keys = new Set(state.cleanup.items.map(ckey));
-  // Empty folders start ticked; anything holding posters is your call.
-  if (!state.cleanupSeeded) {
-    state.cleanupSeeded = true;
-    for (const it of state.cleanup.items) {
-      if (it.reason === "empty" || it.reason === "misplaced") state.cleanupSel.add(ckey(it));
-    }
-  }
-  for (const k of [...state.cleanupSel]) if (!keys.has(k)) state.cleanupSel.delete(k);
-  const tkeys = new Set(state.trash.items.map(tkey));
-  for (const k of [...state.trashSel]) if (!tkeys.has(k)) state.trashSel.delete(k);
-  renderSidebar();
-  renderItems();
-}
+/* ---------------- helpers ---------------- */
 
 function el(tag, cls, text) {
   const n = document.createElement(tag);
@@ -775,337 +705,11 @@ function el(tag, cls, text) {
   return n;
 }
 
-function confirmBox(title, text, okLabel, danger) {
-  return new Promise((resolve) => {
-    $("#confirm-title").textContent = title;
-    $("#confirm-text").textContent = text;
-    const ok = $("#confirm-ok");
-    ok.textContent = okLabel;
-    ok.classList.toggle("danger", Boolean(danger));
-    const overlay = $("#confirm-overlay");
-    const done = (v) => {
-      overlay.hidden = true;
-      ok.onclick = null;
-      $("#confirm-cancel").onclick = null;
-      resolve(v);
-    };
-    ok.onclick = () => done(true);
-    $("#confirm-cancel").onclick = () => done(false);
-    overlay.onclick = (e) => { if (e.target === overlay) done(false); };
-    overlay.hidden = false;
-    ok.focus();
-  });
-}
-
-function relTime(iso) {
-  const days = Math.round((new Date(iso) - Date.now()) / 86400000);
-  return days <= 0 ? "today" : days === 1 ? "in 1 day" : `in ${days} days`;
-}
-
-function renderCleanup() {
-  const view = $("#cleanup-view");
-  view.textContent = "";
-  const c = state.cleanup;
-  if (!c) {
-    view.append(skLine("100%", "sk-bar"));
-    view.append(skeletonRows(10, "sk-crow"));
-    return;
-  }
-  const q = state.search.trim().toLowerCase();
-
-  const head = el("div", "cl-head");
-  const titles = el("div");
-  const h = el("h2", "cl-title", "Cleanup");
-  h.id = "cleanup-title";
-  titles.append(h, el("p", "cl-sub",
-    `Asset folders nothing uses. Moving them puts them in the trash for ` +
-    `${c.trash?.retention_days || 30} days, and you can restore them from there.`));
-  const tabs = el("div", "cl-tabs");
-  tabs.setAttribute("role", "tablist");
-  for (const [id, label, n] of [["review", "To review", c.items.length],
-                                ["trash", "Trash", state.trash?.items.length || 0]]) {
-    const t = el("button", "cl-tab" + (state.cleanupTab === id ? " active" : ""));
-    t.type = "button";
-    t.setAttribute("role", "tab");
-    t.setAttribute("aria-selected", state.cleanupTab === id);
-    t.append(document.createTextNode(label), el("span", "count", String(n)));
-    t.addEventListener("click", () => { state.cleanupTab = id; renderCleanup(); });
-    tabs.append(t);
-  }
-  head.append(titles, tabs);
-  view.append(head);
-
-  if (state.cleanupNote) {
-    const note = el("div", "cl-note");
-    note.append(el("span", "", state.cleanupNote.text));
-    if (state.cleanupNote.undo?.length) {
-      const undo = el("button", "cl-link", "Undo");
-      undo.type = "button";
-      undo.addEventListener("click", () => restoreItems(state.cleanupNote.undo));
-      note.append(undo);
-    }
-    const x = el("button", "cl-link cl-dismiss", "✕");
-    x.type = "button";
-    x.title = "Dismiss";
-    x.addEventListener("click", () => { state.cleanupNote = null; renderCleanup(); });
-    note.append(x);
-    view.append(note);
-  }
-
-  if (!c.trash?.available) {
-    view.append(el("div", "cl-warn",
-      `The trash folder (${c.trash?.path || "/trash"}) is not mounted or not writable, ` +
-      "so nothing can be moved. Map a host folder outside the asset folder to it."));
-  }
-  if (state.cleanupTab === "trash") renderTrash(view, q);
-  else renderReview(view, q);
-}
-
-function renderReview(view, q) {
-  const c = state.cleanup;
-  const shown = c.items.filter((it) => state.cleanupReasons.has(it.reason) &&
-    (!q || it.folder.toLowerCase().includes(q) || it.lib.toLowerCase().includes(q)));
-
-  const bar = el("div", "cl-bar");
-  const chips = el("div", "cl-chips");
-  for (const [reason, info] of Object.entries(REASONS)) {
-    const n = c.counts[reason] || 0;
-    const chip = el("button", "cl-chip" + (state.cleanupReasons.has(reason) ? " on" : ""));
-    chip.type = "button";
-    chip.title = info.hint;
-    chip.setAttribute("aria-pressed", state.cleanupReasons.has(reason));
-    chip.append(el("span", `cl-dot r-${reason}`), document.createTextNode(info.label), el("span", "count", String(n)));
-    chip.addEventListener("click", () => {
-      if (state.cleanupReasons.has(reason)) state.cleanupReasons.delete(reason);
-      else state.cleanupReasons.add(reason);
-      renderCleanup();
-    });
-    chips.append(chip);
-  }
-  const actions = el("div", "cl-actions");
-  const selShown = el("button", "", "Select shown");
-  selShown.type = "button";
-  selShown.addEventListener("click", () => { shown.forEach((it) => state.cleanupSel.add(ckey(it))); renderCleanup(); });
-  const selNone = el("button", "", "Select none");
-  selNone.type = "button";
-  selNone.addEventListener("click", () => { state.cleanupSel.clear(); renderCleanup(); });
-  const n = state.cleanupSel.size;
-  const go = el("button", "cl-primary", n ? `Clean up ${n}` : "Clean up");
-  go.type = "button";
-  go.disabled = !n || !c.trash?.available;
-  go.addEventListener("click", trashSelected);
-  actions.append(selShown, selNone, go);
-  bar.append(chips, actions);
-  view.append(bar);
-
-  if (!c.synced) view.append(el("p", "notice", "Sync with Plex first: without it, only empty folders can be found."));
-  if (!shown.length) {
-    view.append(el("p", "notice", c.items.length ? "Nothing matches the filter." : "Nothing to clean up. Every asset folder is in use."));
-    return;
-  }
-  const byLib = new Map();
-  for (const it of shown) {
-    if (!byLib.has(it.lib)) byLib.set(it.lib, []);
-    byLib.get(it.lib).push(it);
-  }
-  for (const [lib, items] of byLib) {
-    const group = el("div", "cl-group");
-    const gh = el("div", "cl-group-head");
-    const all = items.every((it) => state.cleanupSel.has(ckey(it)));
-    const gbox = el("input");
-    gbox.type = "checkbox";
-    gbox.checked = all;
-    gbox.indeterminate = !all && items.some((it) => state.cleanupSel.has(ckey(it)));
-    gbox.setAttribute("aria-label", `Select all in ${lib}`);
-    gbox.addEventListener("change", () => {
-      items.forEach((it) => gbox.checked ? state.cleanupSel.add(ckey(it)) : state.cleanupSel.delete(ckey(it)));
-      renderCleanup();
-    });
-    gh.append(gbox, el("span", "cl-lib", lib), el("span", "count", String(items.length)));
-    group.append(gh);
-    for (const it of items) group.append(reviewRow(it));
-    view.append(group);
-  }
-}
-
-function reviewRow(it) {
-  const row = el("label", "cl-row");
-  const box = el("input");
-  box.type = "checkbox";
-  box.checked = state.cleanupSel.has(ckey(it));
-  box.addEventListener("change", () => {
-    box.checked ? state.cleanupSel.add(ckey(it)) : state.cleanupSel.delete(ckey(it));
-    renderCleanup();
-  });
-  const th = el("span", "cl-thumb");
-  if (it.thumb) {
-    const img = el("img");
-    img.loading = "lazy";
-    img.src = it.thumb;
-    img.alt = "";
-    th.append(img);
-    shimmer(img, th);
-  }
-  const text = el("span", "cl-text");
-  text.append(el("span", "cl-name", it.folder));
-  if (it.detail) text.append(el("span", "cl-detail", it.detail));
-  const badge = el("span", `cl-badge r-${it.reason}`,
-    it.reason === "misplaced" ? "Merge" : (REASONS[it.reason]?.label || it.reason));
-  const size = el("span", "cl-size", it.files ? `${it.files} file${it.files === 1 ? "" : "s"} · ${formatBytes(it.bytes)}` : "—");
-  row.append(box, th, text, badge, size);
-  return row;
-}
-
-function renderTrash(view, q) {
-  const t = state.trash || { items: [] };
-  const shown = t.items.filter((it) => !q || it.folder.toLowerCase().includes(q) || it.lib.toLowerCase().includes(q));
-  const bar = el("div", "cl-bar");
-  bar.append(el("p", "cl-sub", `Kept ${t.retention_days || 30} days, then removed for good. ` +
-    "Folders moved by the Cleanup Assets user script appear here too."));
-  const actions = el("div", "cl-actions");
-  const n = state.trashSel.size;
-  const restore = el("button", "cl-primary", n ? `Restore ${n}` : "Restore");
-  restore.type = "button";
-  restore.disabled = !n;
-  restore.addEventListener("click", () => restoreItems(shown.filter((it) => state.trashSel.has(tkey(it)))));
-  const del = el("button", "cl-danger", n ? `Delete ${n} forever` : "Delete forever");
-  del.type = "button";
-  del.disabled = !n;
-  del.addEventListener("click", deleteForever);
-  actions.append(restore, del);
-  bar.append(actions);
-  view.append(bar);
-  if (!shown.length) {
-    view.append(el("p", "notice", t.items.length ? "Nothing matches the filter." : "The trash is empty."));
-    return;
-  }
-  const byBatch = new Map();
-  for (const it of shown) {
-    if (!byBatch.has(it.batch)) byBatch.set(it.batch, []);
-    byBatch.get(it.batch).push(it);
-  }
-  for (const [batch, items] of byBatch) {
-    const group = el("div", "cl-group");
-    const gh = el("div", "cl-group-head");
-    const all = items.every((it) => state.trashSel.has(tkey(it)));
-    const gbox = el("input");
-    gbox.type = "checkbox";
-    gbox.checked = all;
-    gbox.addEventListener("change", () => {
-      items.forEach((it) => gbox.checked ? state.trashSel.add(tkey(it)) : state.trashSel.delete(tkey(it)));
-      renderCleanup();
-    });
-    const when = new Date(items[0].deleted_at).toLocaleString(undefined,
-      { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
-    gh.append(gbox, el("span", "cl-lib", `Moved ${when}`), el("span", "count", String(items.length)),
-      el("span", "cl-detail cl-expiry", `removed for good ${relTime(items[0].expires_at)}`));
-    group.append(gh);
-    for (const it of items) {
-      const row = el("label", "cl-row");
-      const box = el("input");
-      box.type = "checkbox";
-      box.checked = state.trashSel.has(tkey(it));
-      box.addEventListener("change", () => {
-        box.checked ? state.trashSel.add(tkey(it)) : state.trashSel.delete(tkey(it));
-        renderCleanup();
-      });
-      const text = el("span", "cl-text");
-      text.append(el("span", "cl-name", it.folder), el("span", "cl-detail", it.lib));
-      row.append(box, el("span", "cl-thumb"), text, el("span"),
-        el("span", "cl-size", it.files ? `${it.files} file${it.files === 1 ? "" : "s"} · ${formatBytes(it.bytes)}` : "empty"));
-      group.append(row);
-    }
-    view.append(group);
-  }
-}
-
-async function postJson(path, body) {
-  return api(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-}
-
-const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
-
-/* Misplaced rows merge (posters move into the folder Plex uses); every
-   other ticked row moves to the trash. */
-async function trashSelected() {
-  const items = state.cleanup.items.filter((it) => state.cleanupSel.has(ckey(it)));
-  if (!items.length) return;
-  const merges = items.filter((it) => it.reason === "misplaced");
-  const trash = items.filter((it) => it.reason !== "misplaced");
-  const withPosters = trash.filter((it) => it.files).length;
-  const parts = [];
-  if (merges.length) {
-    parts.push(`${plural(merges.length, "folder")} get their posters moved in from the ` +
-      "sibling folder, which is then removed.");
-  }
-  if (trash.length) {
-    parts.push(`${plural(trash.length, "folder")} move to the trash` +
-      (withPosters ? ` (${withPosters} with posters)` : "") +
-      `, kept ${state.cleanup.trash?.retention_days || 30} days and restorable.`);
-  }
-  const title = merges.length && trash.length ? `Clean up ${plural(items.length, "folder")}?`
-    : merges.length ? `Merge ${plural(merges.length, "folder")}?`
-    : `Move ${plural(trash.length, "folder")} to the trash?`;
-  if (!await confirmBox(title, parts.join(" "), "Clean up")) return;
-  const notes = [];
-  let undo = [];
-  try {
-    if (merges.length) {
-      const r = await postJson("api/cleanup/merge", { items: merges });
-      notes.push(`Merged ${plural(r.merged.length, "folder")}` +
-        (r.failed.length ? ` (${r.failed.length} failed: ${r.failed[0].error})` : ""));
-    }
-    if (trash.length) {
-      const r = await postJson("api/cleanup/trash", { items: trash });
-      undo = r.moved;
-      notes.push(`moved ${plural(r.moved.length, "folder")} to the trash` +
-        (r.failed.length ? ` (${r.failed.length} failed: ${r.failed[0].error})` : ""));
-    }
-    state.cleanupSel.clear();
-    const text = notes.join(", ");
-    state.cleanupNote = { text: text.charAt(0).toUpperCase() + text.slice(1) + ".", undo };
-  } catch {
-    state.cleanupNote = { text: "Cleanup failed." };
-  }
-  await loadCleanup();
-}
-
-async function restoreItems(items) {
-  if (!items.length) return;
-  try {
-    const r = await postJson("api/trash/restore", { items });
-    for (const it of r.restored) state.trashSel.delete(tkey({ batch: items.find((i) => i.lib === it.lib && i.folder === it.folder)?.batch, ...it }));
-    state.cleanupNote = {
-      text: `Restored ${r.restored.length} folder${r.restored.length === 1 ? "" : "s"}` +
-        (r.failed.length ? ` · ${r.failed.length} not restored: ${r.failed[0].error}` : "."),
-    };
-  } catch {
-    state.cleanupNote = { text: "Restoring failed." };
-  }
-  await loadCleanup();
-}
-
-async function deleteForever() {
-  const items = state.trash.items.filter((it) => state.trashSel.has(tkey(it)));
-  if (!items.length) return;
-  const ok = await confirmBox(
-    `Delete ${items.length} folder${items.length === 1 ? "" : "s"} forever?`,
-    "They are removed from the trash and cannot be restored.", "Delete forever", true);
-  if (!ok) return;
-  try {
-    const r = await postJson("api/trash/delete", { items });
-    state.trashSel.clear();
-    state.cleanupNote = { text: `Deleted ${r.removed} folder${r.removed === 1 ? "" : "s"} for good.` };
-  } catch {
-    state.cleanupNote = { text: "Deleting failed." };
-  }
-  await loadCleanup();
-}
-
 /* ---------------- activity ---------------- */
 
-/* What Assetory did and to which folders: posters saved, folders created,
-   cleanup, syncs, thumbnail cleanup. */
+/* What Assetory did and to which folders: posters saved, syncs, thumbnail
+   cleanup. "Folders" and "Cleanup" entries are from before Housekeeping and
+   folder creation moved to Posterama; they stay readable. */
 const ACTIVITY_KINDS = {
   poster: "Posters",
   folders: "Folders",
@@ -1230,7 +834,7 @@ function activityRow(e, when) {
 /* ---------------- recent activity (sidebar) ---------------- */
 
 /* The last few actions, always visible under the libraries, so background
-   work (folders created after a sync, a cleanup) shows up without opening
+   work (a sync, saved posters) shows up without opening
    the Activity page. */
 const RECENT_COUNT = 5;
 
@@ -1328,12 +932,10 @@ function followSearchSection(view) {
   if (section && select && [...select.options].some((o) => o.value === section)) select.value = section;
 }
 
-const CLEANUP_VIEW = { kind: "cleanup", id: "all", title: "Cleanup" };
 const ACTIVITY_VIEW = { kind: "activity", id: "all", title: "Activity" };
 
 function viewFromHash() {
   const hash = location.hash || localStorage.getItem("am-last-view") || "";
-  if (hash === "#/cleanup/all") return CLEANUP_VIEW;
   if (hash === "#/activity/all") return ACTIVITY_VIEW;
   const m = hash.match(/^#\/(library|collection)\/([^/]+)$/);
   if (!m) return null;
@@ -1351,10 +953,6 @@ function viewFromHash() {
 
 async function loadItems() {
   if (!state.view) return;
-  if (state.view.kind === "cleanup") {
-    await loadCleanup();
-    return;
-  }
   if (state.view.kind === "activity") {
     await loadActivity();
     return;
@@ -1384,7 +982,7 @@ async function loadSidebar() {
   state.librariesLoaded = true;
   // Drop a view that is no longer listed (e.g. its asset folder was deselected).
   if (state.view) {
-    const stillThere = (state.view.kind === "cleanup" || state.view.kind === "activity") ? true
+    const stillThere = state.view.kind === "activity" ? true
       : state.view.kind === "library"
       ? state.libraries.some((l) => l.id === state.view.id)
       : state.libraries.some((l) => l.collections.some((c) => c.id === state.view.id));
@@ -1395,10 +993,10 @@ async function loadSidebar() {
       renderItems();
     }
   }
-  // Cleanup does not depend on any library being listed.
-  const housekeeping = !state.view && viewFromHash();
-  if (housekeeping && (housekeeping.kind === "cleanup" || housekeeping.kind === "activity")) {
-    selectView(housekeeping);
+  // Activity does not depend on any library being listed.
+  const tool = !state.view && viewFromHash();
+  if (tool && tool.kind === "activity") {
+    selectView(tool);
   } else if (!state.libraries.length) {
     grid.textContent = "";
     if (state.status?.library_count > 0) {
@@ -1468,7 +1066,7 @@ async function openSettings() {
   // Show the dialog at once; fields shimmer until the values arrive.
   const form = $("#settings-form");
   form.classList.add("is-loading");
-  for (const id of ["#cache-summary", "#folders-missing-summary"]) {
+  for (const id of ["#cache-summary"]) {
     const box = $(id);
     box.querySelector(".status__main").replaceChildren(skLine("9rem"));
     box.querySelector(".status__sub").replaceChildren(skLine("6rem"));
@@ -1491,7 +1089,6 @@ async function openSettings() {
     else el.value = value;
   }
   refreshCacheSummary();
-  refreshMissingFolders();
   for (const el of document.querySelectorAll(".origin")) {
     const src = sources[el.dataset.originFor];
     el.textContent = src === "env" ? "from environment" : src === "user" ? "saved" : "";
@@ -1546,48 +1143,6 @@ async function refreshCacheSummary(note) {
       note || (c.last_cleanup ? `Last cleaned ${shortDate(c.last_cleanup)}` : "Not cleaned yet"));
   } catch {
     setStatus("#cache-summary", "", "");
-  }
-}
-
-async function refreshMissingFolders(note, link) {
-  const btn = $("#folders-create-btn");
-  try {
-    const m = await api("api/folders/missing");
-    if (m.count) {
-      const parts = [];
-      if (m.by_kind?.title) parts.push(`${m.by_kind.title} title${m.by_kind.title === 1 ? "" : "s"}`);
-      if (m.by_kind?.collection) parts.push(`${m.by_kind.collection} collection${m.by_kind.collection === 1 ? "" : "s"}`);
-      setStatus("#folders-missing-summary",
-        `${parts.join(" and ") || m.count} without a folder`,
-        note || `e.g. ${m.sample[0]}`, false, link);
-      btn.disabled = false;
-      btn.title = "Create an empty folder for each of them now";
-    } else {
-      // Nothing to create: say so, so the greyed-out button makes sense.
-      setStatus("#folders-missing-summary", "Every title and collection has a folder",
-        note || "Create now becomes available when one is missing.", true, link);
-      btn.disabled = true;
-      btn.title = "Nothing to create: every Plex title and collection has an asset folder";
-    }
-  } catch {
-    setStatus("#folders-missing-summary", "", "");
-  }
-}
-
-async function createFoldersNow() {
-  const btn = $("#folders-create-btn");
-  btn.disabled = true;
-  try {
-    const r = await api("api/folders/create", { method: "POST" });
-    // Name what was made, not just how many.
-    const shown = r.folders.slice(0, 2).join(", ");
-    const more = r.folders.length > 2 ? ` and ${r.folders.length - 2} more` : "";
-    await refreshMissingFolders(
-      r.created ? `Created ${shown}${more}` : "Nothing needed creating",
-      r.created ? { text: "View in Activity", onClick: openActivityFromSettings } : null);
-  } catch {
-    setStatus("#folders-missing-summary", "Creating folders failed.", "");
-    btn.disabled = false;
   }
 }
 
@@ -1816,7 +1371,6 @@ $("#modal-overlay").addEventListener("click", (e) => {
 });
 $("#settings-form").addEventListener("submit", saveSettings);
 $("#cache-clean-btn").addEventListener("click", cleanCacheNow);
-$("#folders-create-btn").addEventListener("click", createFoldersNow);
 $("#choose-folders-btn").addEventListener("click", () => { closeSettings(); openFolders(); });
 $("#folders-banner-link").addEventListener("click", () => openFolders());
 $("#folders-cancel").addEventListener("click", closeFolders);
@@ -1830,7 +1384,6 @@ $("#folders-all").addEventListener("click", () => setVisibleFolders(true));
 $("#folders-none").addEventListener("click", () => setVisibleFolders(false));
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
-    if (!$("#confirm-overlay").hidden) { $("#confirm-cancel").click(); return; }
     closeSettings(); closeSeasons(); closeFolders();
   }
   const typing = document.activeElement &&
@@ -1848,10 +1401,6 @@ document.addEventListener("keydown", (e) => {
   await pollStatus();
   setInterval(renderSideActivity, 30000);   // keeps "2 min ago" current
   await loadSidebar();
-  // The sidebar shows how many folders await cleanup; fetch it quietly.
-  if (state.view?.kind !== "cleanup") {
-    api("api/cleanup").then((c) => { state.cleanup = c; renderSidebar(); }).catch(() => {});
-  }
   await maybePromptFolders();
   setInterval(pollStatus, 5000);
 })();

@@ -28,10 +28,12 @@ Assetory keeps your [Kometa](https://kometa.wiki) asset folder complete.
   lands in the exact folder Kometa reads.
 - **Replace posters you don't like.** The same click works on posters you
   already have.
-- **Keep the folder tidy.** Cleanup finds folders nothing uses, and posters
-  sitting in the wrong folder. Everything goes to a trash you can restore from.
-- **See what happened.** Activity lists every poster saved, folder created and
-  cleanup done.
+- **See what happened.** Activity lists every poster saved and every sync.
+
+Housekeeping (finding unused, misplaced and duplicate asset folders, with a
+trash you can restore from) and creating missing asset folders moved to
+[Posterama](https://github.com/SuFxGIT/posterama): its **Housekeeping** page and
+the **Create Missing Asset Folders** task.
 
 ## Screenshots
 
@@ -43,8 +45,8 @@ Assetory keeps your [Kometa](https://kometa.wiki) asset folder complete.
 | **Search.** Opened from a missing poster, saving into its folder | **Posters.** Pick one and save |
 | <img src="docs/screenshots/set.jpg" alt="Set"> | <img src="docs/screenshots/seasons.jpg" alt="Seasons"> |
 | **Sets.** Save a whole set, or skip the cover | **Seasons.** Every season poster of a show |
-| <img src="docs/screenshots/cleanup.jpg" alt="Cleanup"> | <img src="docs/screenshots/activity.jpg" alt="Activity"> |
-| **Cleanup.** Review unused or misplaced folders | **Activity.** Everything Assetory did, with the files |
+| <img src="docs/screenshots/activity.jpg" alt="Activity"> | |
+| **Activity.** Everything Assetory did, with the files | |
 
 <p align="center">
   <img src="docs/screenshots/mobile.jpg" alt="Phone layout" width="260">
@@ -64,7 +66,6 @@ services:
       - "8688:8080"
     volumes:
       - /mnt/user/posters/assets:/asset_folder   # your Kometa asset folder
-      - /mnt/user/posters/.asset-trash:/trash    # Cleanup's trash, outside the asset folder
       - /mnt/user/appdata/assetory:/config       # settings and activity log
     environment:
       - TZ=Etc/UTC
@@ -88,7 +89,6 @@ cp unraid/assetory.xml /boot/config/plugins/dockerMan/templates-user/my-Assetory
 | Container path | What to map it to |
 |---|---|
 | `/asset_folder` | Your Kometa asset folder. Must be writable. |
-| `/trash` | Any empty folder **outside** the asset folder. Kometa searches several levels deep, so a trash inside it would still be read. |
 | `/config` | Assetory's settings, Plex snapshot, thumbnail cache and activity log. |
 
 Run it as `99:100` on Unraid, so saved posters belong to `nobody:users`.
@@ -99,9 +99,6 @@ Run it as `99:100` on Unraid, so saved posters belong to `nobody:users`.
 2. Enter your **Plex URL** and **Plex token**, then **Save**. It syncs with Plex.
 3. Click **Choose folders…** and tick the asset folders Assetory should manage,
    like `Movies` and `TV Shows`. Only ticked folders are ever touched.
-4. Optional: turn on **Create missing asset folders** to get an empty folder for
-   every title and collection that has none, like Kometa's
-   `create_asset_folders`.
 
 ## Using it
 
@@ -112,9 +109,6 @@ Run it as `99:100` on Unraid, so saved posters belong to `nobody:users`.
   posters.
 - **Collections.** Switch a library to **Collections** to see only collection
   posters.
-- **Cleanup.** In the sidebar under Housekeeping. Review the list, then
-  **Clean up**. Folders go to the trash for 30 days, and **Undo** or the
-  **Trash** tab brings them back.
 - **Activity.** The last few actions are always at the bottom of the sidebar.
   **View all** opens the full list.
 
@@ -130,9 +124,7 @@ saved in the app wins.
 | `TMDB_API_KEY` | | Optional, for complete season lists from TMDb |
 | `SYNC_INTERVAL_MINUTES` | `360` | How often to sync with Plex |
 | `ASSET_FOLDERS` | | Comma separated folders to manage, if you'd rather not tick them in the app |
-| `CREATE_ASSET_FOLDERS` | `false` | Create an empty folder for every title and collection without one |
 | `THUMB_CLEANUP` | `true` | Remove old cached thumbnails once a day |
-| `TRASH_DAYS` | `30` | How long Cleanup keeps trashed folders |
 | `TZ` | | Your timezone, for times in the logs |
 
 `config.yml` in `/config` sets defaults for the poster search, like the
@@ -144,12 +136,11 @@ starting category and filters. See
 - **Collection folder names.** Kometa removes characters like `:` from a
   collection's name before looking for its folder. So `Mission: Impossible` is
   read from `Mission Impossible`, and `Before...` from `Before`. Assetory
-  follows the same rule, and Cleanup offers to move posters from a look-alike
-  folder into the right one.
+  follows the same rule when it shows and saves collection posters.
 - **No login.** Keep Assetory on your home network or behind a proxy with a
   login. Requests from other websites can't save or delete anything.
 - **Plex is read only.** Assetory never changes anything in Plex. It only
-  writes to the asset folder, the trash and its own config folder.
+  writes to the asset folder and its own config folder.
 
 ## Support
 
@@ -162,8 +153,7 @@ expected.
 - **gunslingerkw** wrote most of the poster search: the ThePosterDB scraper,
   the search, title and set pages, and the saving and folder naming. It
   started as posterdb-webui.
-- **SuFx** built the Libraries view (formerly Asset Monitor), Cleanup,
-  Activity and the merge into one app.
+- **SuFx** built the Libraries view (formerly Asset Monitor), Activity and the merge into one app.
 
 Developer notes are in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 

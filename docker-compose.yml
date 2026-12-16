@@ -9,7 +9,6 @@ services:
       - "8688:8080"
     volumes:
       - /mnt/user/posters/assets:/asset_folder   # your Kometa asset folder (writable)
-      - /mnt/user/posters/.asset-trash:/trash    # Cleanup's trash, OUTSIDE the asset folder
       - /mnt/user/appdata/assetory:/config       # settings, Plex snapshot, activity log
     environment:
       - TZ=Etc/UTC

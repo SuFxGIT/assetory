@@ -26,10 +26,6 @@ DEFAULTS = {
     "sync_interval_minutes": 360,
     # Delete cached thumbnails whose poster was replaced or removed, once a day.
     "thumb_cleanup": True,
-    # Like Kometa's create_asset_folders: an empty folder for every Plex title
-    # (named after its media folder) and collection (named after it) that has
-    # none. Runs after each sync.
-    "create_asset_folders": False,
 }
 
 ENV_MAP = {
@@ -41,15 +37,14 @@ ENV_MAP = {
     "asset_folders": "ASSET_FOLDERS",  # comma-separated
     "sync_interval_minutes": "SYNC_INTERVAL_MINUTES",
     "thumb_cleanup": "THUMB_CLEANUP",
-    "create_asset_folders": "CREATE_ASSET_FOLDERS",
 }
 
 SECRET_KEYS = {"plex_token", "tmdb_api_key"}
 # Set by the container, never from the web: in Assetory the asset folder is the
-# mount that ThePosterDB saves go to as well, so Libraries and Cleanup must read
+# mount that ThePosterDB saves go to as well, so Libraries and saves must read
 # the same one. A stored value from the standalone Asset Monitor is ignored.
 FIXED_KEYS = {"assets_dir"}
-BOOL_KEYS = {"thumb_cleanup", "create_asset_folders"}
+BOOL_KEYS = {"thumb_cleanup"}
 MASK = "••••••••"
 
 _lock = threading.Lock()

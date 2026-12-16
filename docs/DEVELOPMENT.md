@@ -13,8 +13,10 @@ python -m venv .venv
 
 The parser tests run against real ThePosterDB pages saved in
 `tests/fixtures/`. When the site changes its markup the scraper fails quietly,
-and only these tests notice. `tests/test_target.py` and `tests/test_cleanup.py`
-pin the rules for where posters are saved and what Cleanup offers.
+and only these tests notice. `tests/test_target.py` pins
+the rules for where posters are saved, and `tests/test_libmap.py` which asset
+folder a Plex library belongs to. (Housekeeping and folder creation moved to
+Posterama.)
 
 Run without Docker:
 
@@ -31,7 +33,7 @@ ASSET_FOLDER=/path/to/assets CONFIG_PATH=./config/config.yml ./.venv/bin/python 
 | `src/target.py` | Which folder a "missing poster" save goes into |
 | `src/providers/` | Poster sources. `theposterdb/` has the scraper and its routes under `/tpdb` |
 | `src/downloader.py`, `src/naming.py` | Downloading, writing posters, Radarr style folder names |
-| `src/assetmon/` | The Libraries view: Plex sync, asset scan and watcher, Cleanup, Activity, its API at `/assets/api` |
+| `src/assetmon/` | The Libraries view: Plex sync, asset scan and watcher, Activity, its API at `/assets/api` |
 | `templates/` | Pages. `home.html` is the Libraries view, `theposterdb/` the search pages |
 | `static/js/dropdown.js` | The dropdown used for every select |
 | `static/css/assets.css` | Styles for the Libraries view |

@@ -69,21 +69,9 @@
         {% endfor %}
       </div>
       <div id="table-wrap" hidden></div>
-      <section id="cleanup-view" hidden aria-labelledby="cleanup-title"></section>
       <section id="activity-view" hidden aria-labelledby="activity-title"></section>
     </div>
   </div>
-
-<div id="confirm-overlay" hidden>
-  <div id="confirm-modal" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title">
-    <h2 id="confirm-title"></h2>
-    <p id="confirm-text" class="modal-sub"></p>
-    <div class="modal-actions">
-      <button type="button" id="confirm-cancel">Cancel</button>
-      <button type="button" id="confirm-ok">OK</button>
-    </div>
-  </div>
-</div>
 
 <div id="season-overlay" hidden>
   <div id="season-modal">
@@ -130,20 +118,6 @@
         <input name="sync_interval_minutes" type="number" min="5" step="5">
         <em class="origin" data-origin-for="sync_interval_minutes"></em>
       </label>
-      <div class="settings-section">
-        <label class="toggle">
-          <input type="checkbox" name="create_asset_folders" role="switch">
-          <span class="toggle__track" aria-hidden="true"><span class="toggle__thumb"></span></span>
-          <span class="toggle__text">Create missing asset folders
-            <small>Like Kometa's create_asset_folders: after each sync, every Plex title and collection without an asset folder gets an empty one, named after the title's media folder or the collection's name.</small></span>
-        </label>
-        <div class="status-row">
-          <div class="status" id="folders-missing-summary">
-            <span class="status__main"></span><span class="status__sub"></span>
-          </div>
-          <button type="button" id="folders-create-btn">Create now</button>
-        </div>
-      </div>
       <div class="settings-section">
         <label class="toggle">
           <input type="checkbox" name="thumb_cleanup" role="switch">
