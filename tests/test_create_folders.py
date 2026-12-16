@@ -88,3 +88,34 @@ def test_library_maps_to_its_dir_by_words_even_when_empty():
     st._lib_assets(libs[0])
     assert st._libmap == {"1": "Movies", "21": "french movies", "22": "arabic tv"}
     assert all(lib == "french movies" for lib, _, kind in st.missing_folders() if kind == "title")
+
+
+def test_content_fallback_never_takes_a_dir_owned_by_name():
+    """With no "french movies" dir, "Movies: French" must stay unmapped rather
+    than land in "Movies" (owned by the Movies library) by shared titles,
+    while two anime libraries still share the unclaimed "anime" dir."""
+    st = AppState()
+    titles = [f"Film {i} ({2000 + i})" for i in range(10)]
+    shows = [f"Show {i} ({2000 + i})" for i in range(10)]
+    items = {f"f{i}": {"ratingKey": f"f{i}", "library_id": "21", "type": "movie",
+                       "title": t[:-7], "year": 2000 + i, "folders": [t]} for i, t in enumerate(titles)}
+    for i, t in enumerate(shows):
+        for lib in ("13", "16"):
+            items[f"s{lib}{i}"] = {"ratingKey": f"s{lib}{i}", "library_id": lib, "type": "show",
+                                   "title": t[:-7], "year": 2000 + i, "folders": [t]}
+    st.snapshot = {
+        "libraries": [{"id": "1", "title": "Movies", "type": "movie"},
+                      {"id": "21", "title": "Movies: French", "type": "movie"},
+                      {"id": "13", "title": "TV: Animated Shows", "type": "show"},
+                      {"id": "16", "title": "TV: Anime", "type": "show"}],
+        "items": items,
+        "collections": {},
+    }
+    movies = {n: {"folder": n, "poster": None, "seasons": {}} for n in titles}
+    anime = {n: {"folder": n, "poster": None, "seasons": {}} for n in shows}
+    st.asset_index = {"Movies": movies, "anime": anime}
+    st._sanitized = {k: A.build_match_maps(v) for k, v in st.asset_index.items()}
+    st.all_dirs = {"Movies": set(movies), "anime": set(anime)}
+    st.data_version += 1
+    st._lib_assets(st.snapshot["libraries"][0])
+    assert st._libmap == {"1": "Movies", "21": None, "13": "anime", "16": "anime"}

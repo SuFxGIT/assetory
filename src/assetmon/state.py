@@ -409,10 +409,18 @@ class AppState:
             mapping[lib["id"]] = key
             if key is None:
                 unmatched.append(lib)
+        # A dir a library owns by name is not up for grabs by content: with
+        # "french movies" gone, "Movies: French" shares many titles with
+        # "Movies" but must not be attached to it (its titles' folders would
+        # be created there and kept as placeholders). Unclaimed dirs, like
+        # "anime" for "TV: Anime" and "TV: Animated Shows", can be shared.
+        claimed = {k for k in mapping.values() if k is not None}
         for lib in unmatched:
             keys = self._item_match_keys(lib["id"])
             best, best_score = None, 0
             for dir_key, folders in dirs.items():
+                if dir_key in claimed:
+                    continue
                 score = len(keys & set(folders))
                 if score > best_score:
                     best, best_score = dir_key, score
