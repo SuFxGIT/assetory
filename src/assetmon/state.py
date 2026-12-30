@@ -195,6 +195,7 @@ class AppState:
                 "last_sync": snapshot.get("synced_at") if snapshot else None,
                 "last_sync_error": self.last_sync_error,
                 "watcher": self.watcher_mode,
+                "show_activity_counter": get_settings()[0]["show_activity_counter"],
                 "library_count": len(snapshot["libraries"]) if snapshot else 0,
                 "item_count": len(snapshot["items"]) if snapshot else 0,
                 "last_cleanup": (datetime.fromtimestamp(self.last_cleanup, timezone.utc)

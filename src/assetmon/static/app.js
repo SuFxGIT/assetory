@@ -286,7 +286,8 @@ function renderSidebar() {
   aname.className = "lib-name";
   aname.textContent = "Activity";
   arow.append(achev, aicon, aname);
-  if (state.activityNew && state.view?.kind !== "activity") {
+  if (state.activityNew && state.view?.kind !== "activity"
+      && state.status?.show_activity_counter !== false) {
     const badge = document.createElement("span");
     badge.className = "count badge-new";
     badge.textContent = state.activityNew > 99 ? "99+" : state.activityNew;
@@ -1186,6 +1187,10 @@ async function saveSettings(e) {
       fetch(BASE + "api/sync", { method: "POST" });
     } else {
       msg.textContent = "Saved.";
+    }
+    if (state.status && "show_activity_counter" in body) {
+      state.status.show_activity_counter = body.show_activity_counter;
+      renderSidebar();
     }
     setTimeout(closeSettings, 700);
   } catch {

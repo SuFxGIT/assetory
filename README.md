@@ -125,6 +125,7 @@ saved in the app wins.
 | `SYNC_INTERVAL_MINUTES` | `360` | How often to sync with Plex |
 | `ASSET_FOLDERS` | | Comma separated folders to manage, if you'd rather not tick them in the app |
 | `THUMB_CLEANUP` | `true` | Remove old cached thumbnails once a day |
+| `SHOW_ACTIVITY_COUNTER` | `true` | Show the count of new entries next to Activity |
 | `TZ` | | Your timezone, for times in the logs |
 
 `config.yml` in `/config` sets defaults for the poster search, like the

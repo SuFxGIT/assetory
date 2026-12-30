@@ -25,6 +25,8 @@ DEFAULTS = {
     "sync_interval_minutes": 360,
     # Delete cached thumbnails whose poster was replaced or removed, once a day.
     "thumb_cleanup": True,
+    # Sidebar "new since you last looked" counter next to Activity.
+    "show_activity_counter": True,
 }
 
 ENV_MAP = {
@@ -35,6 +37,7 @@ ENV_MAP = {
     "asset_folders": "ASSET_FOLDERS",  # comma-separated
     "sync_interval_minutes": "SYNC_INTERVAL_MINUTES",
     "thumb_cleanup": "THUMB_CLEANUP",
+    "show_activity_counter": "SHOW_ACTIVITY_COUNTER",
 }
 
 SECRET_KEYS = {"plex_token", "tmdb_api_key"}
@@ -42,7 +45,7 @@ SECRET_KEYS = {"plex_token", "tmdb_api_key"}
 # mount that ThePosterDB saves go to as well, so Libraries and saves must read
 # the same one. A stored value from the standalone Asset Monitor is ignored.
 FIXED_KEYS = {"assets_dir"}
-BOOL_KEYS = {"thumb_cleanup"}
+BOOL_KEYS = {"thumb_cleanup", "show_activity_counter"}
 MASK = "••••••••"
 
 _lock = threading.Lock()
