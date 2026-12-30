@@ -18,7 +18,6 @@ DEFAULTS = {
     "plex_url": "",
     "plex_token": "",
     "tmdb_api_key": "",
-    "source": "plex",  # "plex" | "tmdb"
     "assets_dir": os.environ.get("ASSET_FOLDER", "/asset_folder"),
     # None = not chosen yet (everything is scanned and shown, UI prompts on start);
     # otherwise a non-empty list of top-level folder names under assets_dir.
@@ -32,7 +31,6 @@ ENV_MAP = {
     "plex_url": "PLEX_URL",
     "plex_token": "PLEX_TOKEN",
     "tmdb_api_key": "TMDB_API_KEY",
-    "source": "SOURCE_OF_TRUTH",
     "assets_dir": "ASSETS_DIR",
     "asset_folders": "ASSET_FOLDERS",  # comma-separated
     "sync_interval_minutes": "SYNC_INTERVAL_MINUTES",
@@ -56,9 +54,6 @@ def _coerce(key, value):
             return max(5, int(value))
         except (TypeError, ValueError):
             return DEFAULTS[key]
-    if key == "source":
-        value = str(value).strip().lower()
-        return value if value in ("plex", "tmdb") else DEFAULTS[key]
     if key == "asset_folders":
         return _coerce_folders(value)
     if key in BOOL_KEYS:

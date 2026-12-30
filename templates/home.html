@@ -87,13 +87,6 @@
   <div id="settings-modal">
     <h2>Settings</h2>
     <form id="settings-form">
-      <label>Source of truth
-        <select name="source">
-          <option value="plex">Plex</option>
-          <option value="tmdb">TMDb (season counts)</option>
-        </select>
-        <em class="origin" data-origin-for="source"></em>
-      </label>
       <label>Plex URL
         <input name="plex_url" type="text" placeholder="http://192.168.1.10:32400">
         <em class="origin" data-origin-for="plex_url"></em>
@@ -103,7 +96,7 @@
         <em class="origin" data-origin-for="plex_token"></em>
       </label>
       <label>TMDb API key
-        <input name="tmdb_api_key" type="password" autocomplete="off" placeholder="only needed for TMDb mode">
+        <input name="tmdb_api_key" type="password" autocomplete="off" placeholder="for season lists from TMDb">
         <em class="origin" data-origin-for="tmdb_api_key"></em>
       </label>
       <label>Kometa assets directory

@@ -219,7 +219,7 @@ async def api_put_settings(request: Request):
         WATCHER.start(after["assets_dir"], after["asset_folders"])
         threading.Thread(target=STATE.rescan_assets, daemon=True).start()
     sync_recommended = any(after[k] != before[k]
-                           for k in ("plex_url", "plex_token", "source", "tmdb_api_key"))
+                           for k in ("plex_url", "plex_token", "tmdb_api_key"))
     values, sources = config.masked_settings()
     return {"values": values, "sources": sources, "sync_recommended": sync_recommended}
 

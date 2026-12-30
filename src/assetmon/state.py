@@ -116,7 +116,9 @@ class AppState:
         try:
             settings, _ = get_settings()
             snapshot = plex_mod.fetch_snapshot(settings["plex_url"], settings["plex_token"])
-            if settings["source"] == "tmdb" and settings["tmdb_api_key"]:
+            # TMDb is the source of truth for seasons (as in Posterama) whenever
+            # a key is set; without one, Plex's own season list is all there is.
+            if settings["tmdb_api_key"]:
                 self._apply_tmdb_seasons(snapshot, settings["tmdb_api_key"])
             with self._lock:
                 self.snapshot = snapshot
@@ -193,7 +195,6 @@ class AppState:
                 "last_sync": snapshot.get("synced_at") if snapshot else None,
                 "last_sync_error": self.last_sync_error,
                 "watcher": self.watcher_mode,
-                "source": get_settings()[0]["source"],
                 "library_count": len(snapshot["libraries"]) if snapshot else 0,
                 "item_count": len(snapshot["items"]) if snapshot else 0,
                 "last_cleanup": (datetime.fromtimestamp(self.last_cleanup, timezone.utc)
