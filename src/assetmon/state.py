@@ -6,7 +6,7 @@ import os
 import re
 import threading
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from urllib.parse import quote
 
 from . import __version__
@@ -404,6 +404,51 @@ class AppState:
             return [self._item_payload(it, lib_index, sanitized, lib_key)
                     for it in self.snapshot["items"].values()
                     if it["library_id"] == library_id]
+
+    def dashboard(self):
+        """Poster coverage per shown library plus the last 7 days of activity."""
+        with self._lock:
+            if not self.snapshot:
+                return None
+            libs = []
+            for side in self.sidebar():
+                items = self.library_items(side["id"]) or []
+                missing = sorted((it for it in items if not it["poster"]),
+                                 key=lambda it: it["title"].lower())
+                shows = [it for it in items if it["seasons"]]
+                libs.append({
+                    "id": side["id"],
+                    "title": side["title"],
+                    "type": side["type"],
+                    "titles": len(items),
+                    "with_poster": len(items) - len(missing),
+                    "missing": len(missing),
+                    "missing_sample": [
+                        f"{it['title']} ({it['year']})" if it.get("year") else it["title"]
+                        for it in missing[:8]],
+                    "seasons": {
+                        "present": sum(it["seasons"]["present"] for it in shows),
+                        "total": sum(it["seasons"]["total"] for it in shows),
+                    } if side["type"] == "show" else None,
+                    "collections": len(side["collections"]),
+                    "collections_with_poster": sum(1 for c in side["collections"] if c["poster"]),
+                })
+            synced_at = self.snapshot.get("synced_at")
+        since = (datetime.now(timezone.utc) - timedelta(days=7)).isoformat(timespec="seconds")
+        week = {"posters_saved": 0, "syncs": 0, "thumb_cleanups": 0, "errors": 0}
+        for e in activity.read(3000, None, since):
+            if e.get("level") == "error":
+                week["errors"] += 1
+                continue
+            kind = e.get("kind")
+            if kind == "poster":
+                week["posters_saved"] += max(1, e.get("count", 0))
+            elif kind == "sync":
+                week["syncs"] += 1
+            elif kind == "thumbnails":
+                week["thumb_cleanups"] += 1
+        return {"libraries": libs, "week": week, "last_sync": synced_at,
+                "last_sync_error": self.last_sync_error}
 
     def item_seasons(self, rating_key):
         """Season-by-season asset detail for one show (Season 0 labeled Specials)."""

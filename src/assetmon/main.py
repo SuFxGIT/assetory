@@ -126,6 +126,14 @@ def api_item_seasons(rating_key: str):
     return detail
 
 
+@app.get("/api/dashboard")
+def api_dashboard():
+    data = STATE.dashboard()
+    if data is None:
+        return JSONResponse({"error": "not synced yet"}, status_code=404)
+    return data
+
+
 @app.get("/api/thumb")
 def api_thumb(rel: str, v: str = "0"):  # v only busts browser caches
     settings, _ = config.get_settings()

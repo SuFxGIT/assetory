@@ -68,3 +68,25 @@ def test_extra_tag_names_plex_without_tmdb(monkeypatch):
     monkeypatch.setattr(state_mod.assets_mod, "find_entry", lambda idx, s, c: idx["1883"])
     detail = _state([1], [1, 3], source=None).item_seasons("7")
     assert detail["seasons"][-1]["tag"] == "Not in Plex"
+
+
+def test_dashboard_sums_posters_seasons_and_collections(monkeypatch, tmp_path):
+    monkeypatch.setattr(state_mod.activity, "read", lambda *a: [
+        {"kind": "poster", "count": 3, "level": "info"},
+        {"kind": "sync", "count": 0, "level": "info"},
+        {"kind": "sync", "count": 0, "level": "error"},
+    ])
+    st = state_mod.AppState()
+    st.snapshot = {"libraries": [], "items": {}, "collections": {}, "synced_at": "x"}
+    st.sidebar = lambda: [{"id": "2", "title": "TV Shows", "type": "show",
+                           "collections": [{"poster": True}, {"poster": False}]}]
+    st.library_items = lambda lid: [
+        {"title": "A", "year": 2001, "poster": True, "seasons": {"present": 2, "total": 3}},
+        {"title": "B", "year": None, "poster": False, "seasons": {"present": 0, "total": 1}},
+    ]
+    d = st.dashboard()
+    lib = d["libraries"][0]
+    assert (lib["titles"], lib["with_poster"], lib["missing_sample"]) == (2, 1, ["B"])
+    assert lib["seasons"] == {"present": 2, "total": 4}
+    assert (lib["collections"], lib["collections_with_poster"]) == (2, 1)
+    assert d["week"] == {"posters_saved": 3, "syncs": 1, "thumb_cleanups": 0, "errors": 1}

@@ -17,6 +17,7 @@ const state = {
   activityNew: 0,          // entries since the Activity page was last opened
   activityLatest: null,
   recent: null,            // newest few entries for the sidebar panel
+  dashboard: null,         // last /api/dashboard payload
 };
 const ACTIVITY_SEEN_KEY = "am-activity-seen";
 {
@@ -181,6 +182,18 @@ function renderSidebar() {
   }
   nav.textContent = "";
   nav.removeAttribute("aria-busy");
+  const drow = document.createElement("div");
+  drow.className = "lib-row tool-row dash-row" + (state.view?.kind === "dashboard" ? " active" : "");
+  const dicon = document.createElement("span");
+  dicon.className = "lib-icon";
+  dicon.textContent = "▦";
+  const dname = document.createElement("span");
+  dname.className = "lib-name";
+  dname.textContent = "Dashboard";
+  drow.append(document.createElement("span"), dicon, dname);
+  drow.firstChild.className = "chev";
+  drow.addEventListener("click", () => selectView(DASHBOARD_VIEW));
+  nav.append(drow);
   for (const lib of state.libraries) {
     const row = document.createElement("div");
     row.className = "lib-row";
@@ -286,8 +299,7 @@ function renderSidebar() {
   aname.className = "lib-name";
   aname.textContent = "Activity";
   arow.append(achev, aicon, aname);
-  if (state.activityNew && state.view?.kind !== "activity"
-      && state.status?.show_activity_counter !== false) {
+  if (showActivityBadge()) {
     const badge = document.createElement("span");
     badge.className = "count badge-new";
     badge.textContent = state.activityNew > 99 ? "99+" : state.activityNew;
@@ -373,8 +385,20 @@ function barClass(present, total) {
 
 function renderItems() {
   const logging = state.view?.kind === "activity";
-  $("#app").classList.toggle("is-cleanup", logging);
+  const dash = state.view?.kind === "dashboard";
+  $("#app").classList.toggle("is-cleanup", logging || dash);
+  $("#app").classList.toggle("is-dashboard", dash);
   $("#activity-view").hidden = !logging;
+  $("#dashboard-view").hidden = !dash;
+  if (dash) {
+    grid.hidden = true;
+    $("#table-wrap").hidden = true;
+    $("#coll-header").hidden = true;
+    $("#show-toggle").hidden = true;
+    emptyEl.hidden = true;
+    renderDashboard();
+    return;
+  }
   if (logging) {
     grid.hidden = true;
     $("#table-wrap").hidden = true;
@@ -726,6 +750,12 @@ const ACTIVITY_KINDS = {
   thumbnails: "Thumbnails",
 };
 
+/* The "new since you last looked" count, unless turned off in Settings. */
+function showActivityBadge() {
+  return Boolean(state.activityNew) && state.view?.kind !== "activity"
+    && state.status?.show_activity_counter !== false;
+}
+
 async function refreshActivityBadge(latest) {
   if (latest === undefined) {
     try { latest = (await api("api/activity?limit=1")).latest; } catch { return; }
@@ -870,7 +900,7 @@ function renderSideActivity() {
   box.textContent = "";
   const head = el("div", "sa-head");
   head.append(el("span", "side-label", "Recent activity"));
-  if (state.activityNew && state.view?.kind !== "activity") {
+  if (showActivityBadge()) {
     const badge = el("span", "count badge-new",
       state.activityNew > 99 ? "99+" : String(state.activityNew));
     badge.title = `${state.activityNew} new since you last opened Activity`;
@@ -913,6 +943,145 @@ function renderSideActivity() {
   box.append(list);
 }
 
+/* ---------------- dashboard ---------------- */
+
+const fmtN = (n) => n.toLocaleString();
+const pctOf = (part, whole) => (whole ? Math.round((100 * part) / whole) : 0);
+const pctText = (part, whole) => (whole ? `${pctOf(part, whole)}%` : "–");
+
+async function loadDashboard() {
+  try {
+    state.dashboard = await api("api/dashboard");
+  } catch {
+    state.dashboard = { error: true };
+  }
+  if (state.view?.kind === "dashboard") renderItems();
+}
+
+function dashMeter(label, part, whole) {
+  const row = el("div", "dash-meter");
+  row.title = `${label}: ${fmtN(part)} of ${fmtN(whole)} (${pctText(part, whole)})`;
+  const top = el("div", "dash-meter__top");
+  top.append(el("span", "", label),
+    el("span", "dash-meter__num", `${fmtN(part)} / ${fmtN(whole)} · ${pctText(part, whole)}`));
+  const bar = el("div", `bar ${barClass(part, whole)}`);
+  bar.setAttribute("role", "meter");
+  bar.setAttribute("aria-label", label);
+  bar.setAttribute("aria-valuemin", "0");
+  bar.setAttribute("aria-valuemax", String(whole));
+  bar.setAttribute("aria-valuenow", String(part));
+  const fill = document.createElement("i");
+  fill.style.width = `${pctOf(part, whole)}%`;
+  bar.append(fill);
+  row.append(top, bar);
+  return row;
+}
+
+function dashTile(label, value, detail) {
+  const t = el("div", "dash-tile");
+  t.append(el("span", "dash-tile__label", label), el("span", "dash-tile__value", value));
+  if (detail) t.append(el("span", "dash-tile__detail", detail));
+  return t;
+}
+
+function renderDashboard() {
+  const view = $("#dashboard-view");
+  view.textContent = "";
+  const head = el("div", "cl-head");
+  const titles = el("div");
+  const h = el("h2", "cl-title", "Dashboard");
+  h.id = "dashboard-title";
+  titles.append(h, el("p", "cl-sub", "Poster coverage for every library Assetory manages."));
+  head.append(titles);
+  view.append(head);
+  const d = state.dashboard;
+  if (!d) {
+    view.append(skLine("100%", "sk-bar"), skeletonRows(6, "sk-crow"));
+    return;
+  }
+  if (d.error || !d.libraries) {
+    view.append(el("p", "notice", "Couldn't load the dashboard. Sync with Plex first."));
+    return;
+  }
+  const libs = d.libraries;
+  const sum = (f) => libs.reduce((a, l) => a + f(l), 0);
+  const titlesN = sum((l) => l.titles);
+  const withPoster = sum((l) => l.with_poster);
+  const missing = sum((l) => l.missing);
+  const seasonsP = sum((l) => l.seasons?.present || 0);
+  const seasonsT = sum((l) => l.seasons?.total || 0);
+  const colls = sum((l) => l.collections);
+  const collsP = sum((l) => l.collections_with_poster);
+
+  const hero = el("section", "dash-hero");
+  hero.setAttribute("aria-label", "Poster coverage");
+  hero.append(el("span", "dash-tile__label", "Poster coverage across all libraries"));
+  const line = el("div", "dash-hero__line");
+  line.append(el("span", "dash-hero__pct", pctText(withPoster, titlesN)),
+    el("span", "dash-hero__sub",
+      `${fmtN(withPoster)} of ${fmtN(titlesN)} titles have a poster` +
+      (missing ? ` · ${fmtN(missing)} missing` : "")));
+  hero.append(line, dashMeter("Titles with a poster", withPoster, titlesN));
+  view.append(hero);
+
+  const tiles = el("div", "dash-tiles");
+  tiles.append(
+    dashTile("Titles", fmtN(titlesN), `in ${libs.length} librar${libs.length === 1 ? "y" : "ies"}`),
+    dashTile("Season posters", pctText(seasonsP, seasonsT), `${fmtN(seasonsP)} of ${fmtN(seasonsT)} seasons (TMDb)`),
+    dashTile("Collection posters", pctText(collsP, colls), `${fmtN(collsP)} of ${fmtN(colls)} collections`),
+    dashTile("Last sync", d.last_sync ? timeAgo(d.last_sync) : "never",
+      d.last_sync_error ? `failed: ${d.last_sync_error}` : "with Plex"),
+  );
+  view.append(tiles);
+
+  const cards = el("div", "dash-libs");
+  for (const l of libs) {
+    const card = el("section", "dash-card");
+    const top = el("div", "dash-card__head");
+    const name = el("button", "dash-card__title", l.title);
+    name.type = "button";
+    name.title = `Open ${l.title}`;
+    name.addEventListener("click", () => selectView({ kind: "library", id: l.id, title: l.title }));
+    top.append(name, el("span", "dash-card__type", l.type === "show" ? "TV" : "Movies"));
+    card.append(top, dashMeter("Posters", l.with_poster, l.titles));
+    if (l.seasons) card.append(dashMeter("Season posters", l.seasons.present, l.seasons.total));
+    if (l.collections) card.append(dashMeter("Collection posters", l.collections_with_poster, l.collections));
+    if (l.missing) {
+      card.append(el("span", "dash-tile__label",
+        `Missing a poster (${fmtN(l.missing)})`));
+      const ul = el("ul", "dash-missing");
+      for (const t of l.missing_sample) {
+        const li = el("li", "", t);
+        li.title = t;
+        ul.append(li);
+      }
+      if (l.missing > l.missing_sample.length) {
+        ul.append(el("li", "more", `+${fmtN(l.missing - l.missing_sample.length)} more`));
+      }
+      card.append(ul);
+    }
+    cards.append(card);
+  }
+  view.append(cards);
+
+  const week = el("section", "dash-card dash-week");
+  const wh = el("div", "dash-card__head");
+  wh.append(el("h3", "dash-card__title", "Last 7 days"));
+  const all = el("button", "dash-link", "Activity");
+  all.type = "button";
+  all.addEventListener("click", () => selectView(ACTIVITY_VIEW));
+  wh.append(all);
+  const wt = el("div", "dash-tiles");
+  wt.append(
+    dashTile("Posters saved", fmtN(d.week.posters_saved), "from ThePosterDB"),
+    dashTile("Plex syncs", fmtN(d.week.syncs)),
+    dashTile("Thumbnail cleanups", fmtN(d.week.thumb_cleanups)),
+    dashTile("Errors", fmtN(d.week.errors), d.week.errors ? "see Activity" : "none"),
+  );
+  week.append(wh, wt);
+  view.append(week);
+}
+
 /* ---------------- view / data loading ---------------- */
 
 async function selectView(view) {
@@ -941,10 +1110,12 @@ function followSearchSection(view) {
 }
 
 const ACTIVITY_VIEW = { kind: "activity", id: "all", title: "Activity" };
+const DASHBOARD_VIEW = { kind: "dashboard", id: "all", title: "Dashboard" };
 
 function viewFromHash() {
   const hash = location.hash || localStorage.getItem("am-last-view") || "";
   if (hash === "#/activity/all") return ACTIVITY_VIEW;
+  if (hash === "#/dashboard/all") return DASHBOARD_VIEW;
   const m = hash.match(/^#\/(library|collection)\/([^/]+)$/);
   if (!m) return null;
   const id = decodeURIComponent(m[2]);
@@ -963,6 +1134,11 @@ async function loadItems() {
   if (!state.view) return;
   if (state.view.kind === "activity") {
     await loadActivity();
+    return;
+  }
+  if (state.view.kind === "dashboard") {
+    if (!state.dashboard) renderItems();   // skeleton while it loads
+    await loadDashboard();
     return;
   }
   const path = state.view.kind === "library"
@@ -990,7 +1166,7 @@ async function loadSidebar() {
   state.librariesLoaded = true;
   // Drop a view that is no longer listed (e.g. its asset folder was deselected).
   if (state.view) {
-    const stillThere = state.view.kind === "activity" ? true
+    const stillThere = state.view.kind === "activity" || state.view.kind === "dashboard" ? true
       : state.view.kind === "library"
       ? state.libraries.some((l) => l.id === state.view.id)
       : state.libraries.some((l) => l.collections.some((c) => c.id === state.view.id));
@@ -1003,7 +1179,7 @@ async function loadSidebar() {
   }
   // Activity does not depend on any library being listed.
   const tool = !state.view && viewFromHash();
-  if (tool && tool.kind === "activity") {
+  if (tool && (tool.kind === "activity" || tool.kind === "dashboard")) {
     selectView(tool);
   } else if (!state.libraries.length) {
     grid.textContent = "";
@@ -1057,6 +1233,7 @@ async function pollStatus() {
     refreshActivityBadge(st.activity_latest);
     loadRecent();
     if (state.view?.kind === "activity") loadActivity();
+    if (state.view?.kind === "dashboard") loadDashboard();
   }
   if (st.data_version !== state.dataVersion) {
     state.dataVersion = st.data_version;
