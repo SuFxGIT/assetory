@@ -422,7 +422,12 @@ class AppState:
             asset_seasons = entry["seasons"] if entry else {}
             seasons_mtime = entry.get("seasons_mtime", {}) if entry else {}
             seasons = []
-            for n in sorted(set(item.get("seasons", []))):
+            known = set(item.get("seasons", []))
+            # Season files for seasons the source doesn't list are shown,
+            # tagged, but never counted (see the "seasons" totals above).
+            extra_tag = ("Not on TMDb" if item.get("season_source") == "tmdb"
+                         else "Not in Plex")
+            for n in sorted(known | {int(k) for k in asset_seasons}):
                 rel = asset_seasons.get(n)
                 seasons.append({
                     "season": n,
@@ -430,6 +435,7 @@ class AppState:
                     "present": rel is not None,
                     "thumb": (f"/assets/api/thumb?rel={quote(rel)}"
                               f"&v={seasons_mtime.get(n, 0)}") if rel else None,
+                    "tag": None if n in known else extra_tag,
                 })
             poster_rel = entry["poster"] if entry else None
             return {

@@ -338,6 +338,15 @@ body.is-home > main.sheet { flex: 1 1 auto; min-height: 0; max-width: none; padd
   color: var(--text-dim);
 }
 .am .season-card.main .season-label { color: var(--text); }
+.am .season-card .thumb { position: relative; }
+.am .season-card .season-tag {
+  position: absolute; left: 0; right: 0; bottom: 0;
+  padding: 2px 3px;
+  background: rgba(0, 0, 0, .75);
+  color: #fcd34d;
+  font-size: 9.5px; font-weight: 600; text-align: center;
+  pointer-events: none;
+}
 .am .notice {
   color: var(--text-dim);
   padding: 40px 20px;

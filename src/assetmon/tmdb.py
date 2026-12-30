@@ -29,8 +29,9 @@ def _load_cache():
 def fetch_season_sets(tmdb_ids, api_key):
     """Return {tmdb_id: sorted list of season numbers} (includes 0 for Specials).
 
-    Only cache misses hit the network, throttled to ~4 req/s.
-    Failed lookups are omitted (callers fall back to Plex seasons).
+    Only cache misses hit the network, throttled to ~4 req/s. When a lookup
+    fails, the last list TMDb returned is used, however old; only a show TMDb
+    has never answered for is omitted (callers fall back to Plex seasons).
     """
     cache = _load_cache()
     now = time.time()
@@ -56,6 +57,8 @@ def fetch_season_sets(tmdb_ids, api_key):
                                 params={"api_key": api_key}, timeout=TIMEOUT)
             if r.status_code != 200:
                 log.warning("TMDb HTTP %d for tv/%s", r.status_code, tid)
+                if entry:
+                    out[tid] = entry["seasons"]
                 continue
             seasons = sorted({s.get("season_number") for s in r.json().get("seasons", [])
                               if isinstance(s.get("season_number"), int)})
@@ -65,6 +68,8 @@ def fetch_season_sets(tmdb_ids, api_key):
             time.sleep(THROTTLE_SECONDS)
         except requests.RequestException as e:
             log.warning("TMDb request failed for tv/%s: %s", tid, e)
+            if entry:
+                out[tid] = entry["seasons"]
 
     if dirty:
         try:

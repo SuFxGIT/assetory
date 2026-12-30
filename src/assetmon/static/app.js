@@ -678,6 +678,13 @@ async function openSeasons(ratingKey) {
     const dot = document.createElement("span");
     dot.className = "dot" + (c.present ? " ok" : "");
     label.append(dot, document.createTextNode(c.label));
+    if (c.tag) {
+      const tag = document.createElement("span");
+      tag.className = "season-tag";
+      tag.textContent = c.tag;
+      thumb.append(tag);
+      card.title = `${c.label}: ${c.tag}, not counted`;
+    }
     card.append(thumb, label);
     // Any season (or the show poster) searches the show: its posters page
     // filters by season, and its sets carry every season poster.
