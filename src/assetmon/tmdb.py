@@ -26,7 +26,7 @@ def _load_cache():
         return {}
 
 
-def fetch_season_sets(tmdb_ids, api_key):
+def fetch_season_sets(tmdb_ids, api_key, on_progress=None):
     """Return {tmdb_id: sorted list of season numbers} (includes 0 for Specials).
 
     Only cache misses hit the network, throttled to ~4 req/s. When a lookup
@@ -39,7 +39,10 @@ def fetch_season_sets(tmdb_ids, api_key):
     dirty = False
     session = requests.Session()
 
-    for tid in tmdb_ids:
+    tmdb_ids = list(tmdb_ids)
+    for n, tid in enumerate(tmdb_ids):
+        if on_progress and n % 10 == 0:
+            on_progress(n, len(tmdb_ids))
         key = str(tid)
         entry = cache.get(key)
         if entry and now - entry.get("fetched_at", 0) < CACHE_TTL:

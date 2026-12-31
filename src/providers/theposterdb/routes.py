@@ -15,6 +15,7 @@ import httpx
 from fastapi import APIRouter, Form, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
+from src import progress
 from src import target as target_mod
 from src.assetmon import activity
 from src.cache import BytesCache, TTLCache
@@ -212,14 +213,15 @@ async def download(
     stem = poster_stem(season_num)
 
     try:
-        result = await download_poster(
-            request.app.state.http,
-            url=scraper.DOWNLOAD_URL_TEMPLATE.format(poster_id=poster_id),
-            asset_root=settings.asset_folder,
-            subfolder=subfolder,
-            folder_name=resolved,
-            stem=stem,
-        )
+        with progress.track(f"Saving {stem} for {resolved}", total=1):
+            result = await download_poster(
+                request.app.state.http,
+                url=scraper.DOWNLOAD_URL_TEMPLATE.format(poster_id=poster_id),
+                asset_root=settings.asset_folder,
+                subfolder=subfolder,
+                folder_name=resolved,
+                stem=stem,
+            )
     except DownloadError as exc:
         logger.warning("Download of poster %s failed: %s", poster_id, exc)
         return toast(request, "error", "Download failed", str(exc), status=502)
@@ -299,26 +301,31 @@ async def download_set(
         return build_folder_name(folder_format_for(poster.year), poster.title, poster.year)
 
     saved, failed, saved_paths = 0, [], []
-    for poster in wanted:
-        resolved = folder_for(poster)
-        if not resolved:
-            failed.append(poster.display)
-            continue
-        try:
-            res = await download_poster(
-                request.app.state.http,
-                url=poster.download_url,
-                asset_root=settings.asset_folder,
-                subfolder=subfolder,
-                folder_name=resolved,
-                stem=poster_stem(poster.season),
-            )
-            saved += 1
-            saved_paths.append(f"{subfolder}/{resolved}/{res.path.name}"
-                               + (" (replaced)" if res.replaced else ""))
-        except DownloadError as exc:
-            logger.warning("Set %s: poster %s failed: %s", set_id, poster.poster_id, exc)
-            failed.append(poster.display)
+    with progress.track(f"Saving {len(wanted)} poster{'s' if len(wanted) != 1 else ''} from a set",
+                        total=len(wanted)) as job:
+        for poster in wanted:
+            progress.update(job, step=poster.display)
+            resolved = folder_for(poster)
+            if not resolved:
+                failed.append(poster.display)
+                progress.advance(job)
+                continue
+            try:
+                res = await download_poster(
+                    request.app.state.http,
+                    url=poster.download_url,
+                    asset_root=settings.asset_folder,
+                    subfolder=subfolder,
+                    folder_name=resolved,
+                    stem=poster_stem(poster.season),
+                )
+                saved += 1
+                saved_paths.append(f"{subfolder}/{resolved}/{res.path.name}"
+                                   + (" (replaced)" if res.replaced else ""))
+            except DownloadError as exc:
+                logger.warning("Set %s: poster %s failed: %s", set_id, poster.poster_id, exc)
+                failed.append(poster.display)
+            progress.advance(job)
 
     # A collection's posters each land in their own folder, so name the
     # destination rather than implying one folder took everything.

@@ -114,14 +114,19 @@ def _fetch_show_folders(client, rating_keys):
     return folders
 
 
-def fetch_snapshot(url, token):
-    """Pull libraries, items, seasons, and collections into one snapshot dict."""
+def fetch_snapshot(url, token, on_library=None):
+    """Pull libraries, items, seasons, and collections into one snapshot dict.
+
+    ``on_library(done, total, title, detail="")`` reports where the read is.
+    """
     client = PlexClient(url, token)
     libraries = client.libraries()
     items = {}
     collections = {}
 
-    for lib in libraries:
+    for n, lib in enumerate(libraries):
+        if on_library:
+            on_library(n, len(libraries), lib.get("title", ""), "")
         lib_id = lib["id"]
         item_type = 1 if lib["type"] == "movie" else 2
         for md in client._paginated(f"/library/sections/{lib_id}/all",
@@ -155,7 +160,11 @@ def fetch_snapshot(url, token):
                 if it["library_id"] == lib_id:
                     it["seasons"].sort()
 
-        for md in client._paginated(f"/library/sections/{lib_id}/collections"):
+        colls = list(client._paginated(f"/library/sections/{lib_id}/collections"))
+        for i, md in enumerate(colls):
+            if on_library and i % 5 == 0:
+                on_library(n, len(libraries), lib.get("title", ""),
+                           f"collections {i:,} / {len(colls):,}")
             crk = str(md["ratingKey"])
             children = []
             for child in client._paginated(f"/library/collections/{crk}/children"):

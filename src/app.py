@@ -17,7 +17,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Resp
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from src import folders
+from src import folders, progress
 from src.assetmon import main as assetmon
 from src.providers import DEFAULT, PROVIDERS
 from src.assetmon import config as assetmon_config
@@ -159,6 +159,12 @@ async def create_folder(request: Request, name: str = Form(...)):
         "selected": created.name,
         "created": created.name,
     })
+
+
+@app.get("/progress")
+def progress_jobs():
+    """Work in progress, for the progress bar every page draws."""
+    return {"jobs": progress.active()}
 
 
 @app.get("/healthz")

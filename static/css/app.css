@@ -488,7 +488,7 @@ select {
 .toaster {
   position: fixed;
   right: 0.875rem;
-  bottom: max(0.875rem, env(safe-area-inset-bottom));
+  bottom: calc(max(0.875rem, env(safe-area-inset-bottom)) + var(--jobs-h, 0px));
   z-index: 60;
   display: flex;
   flex-direction: column-reverse;
@@ -877,4 +877,35 @@ button:disabled, .btn[disabled], .btn-outline[disabled] { cursor: not-allowed; }
 
 @media (prefers-reduced-motion: reduce) {
   .sk, .img-loading { animation: none; }
+}
+
+/* Progress panel (static/js/progress.js): bottom right, under the toasts. */
+.jobs {
+  position: fixed;
+  right: 0.875rem;
+  bottom: max(0.875rem, env(safe-area-inset-bottom));
+  z-index: 61;
+  display: flex; flex-direction: column; gap: 0.625rem;
+  width: min(24rem, calc(100vw - 1.75rem));
+  padding: 0.75rem 0.875rem;
+  background: var(--archive-table);
+  border: 1px solid var(--archive-rule);
+  border-radius: var(--radius);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
+}
+.jobs[hidden] { display: none; }
+.job { display: flex; flex-direction: column; gap: 0.3rem; min-width: 0; }
+.job__top { display: flex; justify-content: space-between; gap: 0.75rem; font-size: 0.8125rem; }
+.job__label { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.job__num { color: var(--archive-label); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.job__step {
+  font-family: var(--font-mono); font-size: 0.6875rem; color: var(--archive-label);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.job__bar { position: relative; height: 6px; border-radius: 3px; background: rgb(255 255 255 / 0.08); overflow: hidden; }
+.job__bar > i { display: block; height: 100%; border-radius: 3px; background: var(--signal); transition: width 0.3s; }
+.job__bar.is-indeterminate > i { width: 35%; animation: job-slide 1.2s ease-in-out infinite; }
+@keyframes job-slide { from { transform: translateX(-100%); } to { transform: translateX(290%); } }
+@media (prefers-reduced-motion: reduce) {
+  .job__bar.is-indeterminate > i { animation: none; width: 100%; opacity: 0.5; }
 }

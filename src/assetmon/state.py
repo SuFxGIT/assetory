@@ -1,5 +1,6 @@
 """In-memory application state: Plex snapshot + asset index + status assembly."""
 
+import contextlib
 import json
 import logging
 import os
@@ -11,6 +12,7 @@ from urllib.parse import quote
 
 from . import __version__
 from . import activity
+from src import progress
 from . import assets as assets_mod
 from . import plex as plex_mod
 from . import tmdb as tmdb_mod
@@ -83,13 +85,15 @@ class AppState:
         with self._lock:
             self.data_version += 1
 
-    def rescan_assets(self):
+    def rescan_assets(self, show_progress=True):
         """Full assets scan; bumps data_version only if something changed."""
         settings, _ = get_settings()
         folders = settings["asset_folders"]
-        new_index = assets_mod.scan_assets(
-            settings["assets_dir"],
-            include=set(folders) if folders is not None else None)
+        # A sync shows its own "Scanning the asset folder" step.
+        with progress.track("Scanning the asset folder") if show_progress else contextlib.nullcontext():
+            new_index = assets_mod.scan_assets(
+                settings["assets_dir"],
+                include=set(folders) if folders is not None else None)
         all_dirs = assets_mod.list_dir_names(settings["assets_dir"])
         with self._lock:
             changed = (new_index != self.asset_index or folders != self.asset_folders
@@ -113,19 +117,28 @@ class AppState:
             return False
         self.syncing = True
         self.last_attempt = time.time()
+        job = progress.start("Syncing with Plex", step="Connecting to Plex")
         try:
             settings, _ = get_settings()
-            snapshot = plex_mod.fetch_snapshot(settings["plex_url"], settings["plex_token"])
+            snapshot = plex_mod.fetch_snapshot(
+                settings["plex_url"], settings["plex_token"],
+                on_library=lambda n, total, title, detail: progress.update(
+                    job, done=n, total=total,
+                    step=f"Reading {title}" + (f": {detail}" if detail else "")))
             # TMDb is the source of truth for seasons (as in Posterama) whenever
             # a key is set; without one, Plex's own season list is all there is.
             if settings["tmdb_api_key"]:
-                self._apply_tmdb_seasons(snapshot, settings["tmdb_api_key"])
+                progress.update(job, done=0, total=0, step="Season lists from TMDb")
+                self._apply_tmdb_seasons(
+                    snapshot, settings["tmdb_api_key"],
+                    on_progress=lambda n, total: progress.update(job, done=n, total=total))
+            progress.update(job, done=0, total=0, step="Scanning the asset folder")
             with self._lock:
                 self.snapshot = snapshot
                 self.data_version += 1
                 self.last_sync_error = None
             self._persist()
-            self.rescan_assets()
+            self.rescan_assets(show_progress=False)
             activity.record(
                 "sync",
                 f"Synced with Plex: {len(snapshot['libraries'])} libraries, "
@@ -136,15 +149,17 @@ class AppState:
             with self._lock:
                 self.last_sync_error = str(e)
         finally:
+            progress.finish(job)
             self.syncing = False
             self._sync_lock.release()
         return True
 
     @staticmethod
-    def _apply_tmdb_seasons(snapshot, api_key):
+    def _apply_tmdb_seasons(snapshot, api_key, on_progress=None):
         shows = [it for it in snapshot["items"].values()
                  if it["type"] == "show" and it.get("tmdb_id")]
-        season_sets = tmdb_mod.fetch_season_sets([s["tmdb_id"] for s in shows], api_key)
+        season_sets = tmdb_mod.fetch_season_sets([s["tmdb_id"] for s in shows], api_key,
+                                                 on_progress=on_progress)
         applied = 0
         for show in shows:
             seasons = season_sets.get(show["tmdb_id"])
@@ -172,7 +187,8 @@ class AppState:
     def cleanup_thumbs(self, trigger=""):
         from . import thumbs
         settings, _ = get_settings()
-        removed, freed = thumbs.cleanup(settings["assets_dir"], self.poster_paths())
+        with progress.track("Cleaning up thumbnails"):
+            removed, freed = thumbs.cleanup(settings["assets_dir"], self.poster_paths())
         if removed or trigger == "Clean now":
             activity.record("thumbnails",
                             f"Removed {removed:,} stale thumbnails ({_size(freed)})"

@@ -1335,6 +1335,7 @@ async function cleanCacheNow() {
   const btn = $("#cache-clean-btn");
   btn.disabled = true;
   try {
+    setTimeout(() => window.assetoryProgressPoll?.(), 300);
     const r = await api("api/cache/cleanup", { method: "POST" });
     await refreshCacheSummary(r.removed
       ? `Removed ${r.removed.toLocaleString()} (${formatBytes(r.freed)}) just now`
@@ -1368,7 +1369,7 @@ async function saveSettings(e) {
     });
     if (res.sync_recommended) {
       msg.textContent = "Saved — syncing…";
-      fetch(BASE + "api/sync", { method: "POST" });
+      fetch(BASE + "api/sync", { method: "POST" }).then(() => window.assetoryProgressPoll?.());
     } else {
       msg.textContent = "Saved.";
     }
@@ -1552,6 +1553,7 @@ $("#season-overlay").addEventListener("click", (e) => {
 $("#sync-btn").addEventListener("click", async () => {
   $("#sync-btn").classList.add("busy");
   try { await fetch(BASE + "api/sync", { method: "POST" }); } catch {}
+  window.assetoryProgressPoll?.();
 });
 $("#settings-btn").addEventListener("click", openSettings);
 $("#settings-cancel").addEventListener("click", closeSettings);
